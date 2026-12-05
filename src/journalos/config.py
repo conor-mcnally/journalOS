@@ -18,6 +18,9 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 DEFAULT_AUDIO_RETENTION_DAYS = 15
+DEFAULT_TRANSCRIBE_MODEL = "whisper-large-v3-turbo"
+# Groq retires chat models every few months; override with GROQ_TITLE_MODEL in .env.
+DEFAULT_TITLE_MODEL = "openai/gpt-oss-20b"
 
 
 class ConfigError(Exception):
@@ -35,6 +38,8 @@ class Config:
     archive_path: Path
     audio_retention_days: int  # 0 = keep forever
     groq_api_key: str
+    groq_transcribe_model: str = DEFAULT_TRANSCRIBE_MODEL
+    groq_title_model: str = DEFAULT_TITLE_MODEL
 
 
 def load_config(env_file: Path = Path(".env")) -> Config:
@@ -86,6 +91,8 @@ def parse_config(values: Mapping[str, str]) -> Config:
         archive_path=archive,
         audio_retention_days=retention,
         groq_api_key=groq_key,
+        groq_transcribe_model=get("GROQ_TRANSCRIBE_MODEL") or DEFAULT_TRANSCRIBE_MODEL,
+        groq_title_model=get("GROQ_TITLE_MODEL") or DEFAULT_TITLE_MODEL,
     )
 
 
