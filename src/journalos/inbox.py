@@ -116,14 +116,17 @@ class Sidecar:
     recorded_at: datetime  # always timezone-aware
     lat: float | None = None
     lon: float | None = None
+    place: str | None = None  # e.g. "Belfast", worked out on the phone
+    weather: str | None = None  # e.g. "Light rain, 9°C", from the phone
 
 
 def load_sidecar(path: Path) -> Sidecar:
     """Parse a sidecar file.
 
-    Expected shape (assumed until the Shortcut is built):
-        {"timestamp": "2026-12-05T21:14:03+00:00", "lat": 54.6, "lon": -5.9}
-    lat/lon may be missing, null or "" when the phone has no location.
+    Expected shape (see docs/inbox-format.md):
+        {"timestamp": "2026-12-05T21:14:03+00:00", "lat": 54.6, "lon": -5.9,
+         "place": "Belfast", "weather": "Light rain, 9°C"}
+    Everything except timestamp is optional; missing, null or "" means unknown.
     A timestamp without a timezone is treated as this Mac's local time.
     """
     try:
@@ -148,7 +151,19 @@ def load_sidecar(path: Path) -> Sidecar:
     if (lat is None) != (lon is None):
         raise SidecarError(f"{path.name}: has only one of 'lat'/'lon'")
 
-    return Sidecar(recorded_at=recorded_at, lat=lat, lon=lon)
+    place = _optional_text(data.get("place"), "place", path)
+    weather = _optional_text(data.get("weather"), "weather", path)
+
+    return Sidecar(recorded_at=recorded_at, lat=lat, lon=lon, place=place, weather=weather)
+
+
+def _optional_text(value: object, key: str, path: Path) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise SidecarError(f"{path.name}: '{key}' must be text")
+    text = " ".join(value.split())  # collapse newlines/extra spaces
+    return text or None
 
 
 def _coordinate(value: object, key: str, limit: float, path: Path) -> float | None:
