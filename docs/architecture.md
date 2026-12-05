@@ -1,0 +1,14 @@
+# Architecture (v1)
+
+![journalOS v1 architecture](architecture.png)
+
+```mermaid
+flowchart TD
+    A[iPhone shortcut<br/>record voice note] --> B[iCloud JournalInbox<br/>audio + JSON sidecar]
+    B --> C[Mac watcher - Python<br/>local Whisper, then title]
+    C --> D[Obsidian vault - iCloud<br/>new Markdown entry]
+    C --> E[Audio archive<br/>kept 30 days]
+    C -.-> F[macOS alert<br/>stuck over 24h or failed]
+```
+
+Nothing in this flow leaves your own devices, apart from iCloud sync and the optional Groq fallback.

@@ -1,0 +1,10 @@
+.env
+*.m4a
+*.wav
+*.mp3
+inbox/
+archive/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
