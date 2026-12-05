@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Local-first voice journal: iPhone voice note -> local transcription -> Obsidian entry."
 requires-python = ">=3.12"
 dependencies = [
+    "groq>=1.7.0",
     "python-dotenv>=1.2.4",
 ]
 

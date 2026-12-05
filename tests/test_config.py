@@ -88,3 +88,11 @@ def test_check_command(tmp_path, capsys):
     )
     assert main(["--env-file", str(env), "check"]) == 0
     assert "forever" in capsys.readouterr().out
+
+
+def test_groq_models_default_and_override():
+    c = parse_config(VALID)
+    assert c.groq_transcribe_model == "whisper-large-v3-turbo"
+    assert c.groq_title_model == "openai/gpt-oss-20b"
+    c = parse_config({**VALID, "GROQ_TRANSCRIBE_MODEL": "w2", "GROQ_TITLE_MODEL": "t2"})
+    assert (c.groq_transcribe_model, c.groq_title_model) == ("w2", "t2")
