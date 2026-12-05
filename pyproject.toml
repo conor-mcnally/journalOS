@@ -1,0 +1,23 @@
+[project]
+name = "journalos"
+version = "0.1.0"
+description = "Local-first voice journal: iPhone voice note -> local transcription -> Obsidian entry."
+requires-python = ">=3.12"
+dependencies = [
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+journalos = "journalos.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.8,<1"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
