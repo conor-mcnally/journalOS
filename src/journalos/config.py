@@ -17,7 +17,6 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-TRANSCRIBERS = ("local", "groq")
 DEFAULT_AUDIO_RETENTION_DAYS = 15
 
 
@@ -35,8 +34,7 @@ class Config:
     vault_path: Path
     archive_path: Path
     audio_retention_days: int  # 0 = keep forever
-    transcriber: str
-    groq_api_key: str | None
+    groq_api_key: str
 
 
 def load_config(env_file: Path = Path(".env")) -> Config:
@@ -75,13 +73,9 @@ def parse_config(values: Mapping[str, str]) -> Config:
         except ValueError:
             problems.append(f"AUDIO_RETENTION_DAYS must be a whole number >= 0, got {raw_retention!r}")
 
-    transcriber = (get("TRANSCRIBER") or "local").lower()
-    if transcriber not in TRANSCRIBERS:
-        problems.append(f"TRANSCRIBER must be one of {', '.join(TRANSCRIBERS)}, got {transcriber!r}")
-
-    groq_key = get("GROQ_API_KEY")
-    if transcriber == "groq" and groq_key is None:
-        problems.append("GROQ_API_KEY is required when TRANSCRIBER=groq")
+    groq_key = get("GROQ_API_KEY") or ""
+    if not groq_key:
+        problems.append("GROQ_API_KEY is not set (get one at console.groq.com)")
 
     if problems:
         raise ConfigError(problems)
@@ -91,7 +85,6 @@ def parse_config(values: Mapping[str, str]) -> Config:
         vault_path=vault,
         archive_path=archive,
         audio_retention_days=retention,
-        transcriber=transcriber,
         groq_api_key=groq_key,
     )
 
