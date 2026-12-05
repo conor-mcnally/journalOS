@@ -21,7 +21,9 @@ the two files; the real time is read from the sidecar.
 {
   "timestamp": "2026-12-05T21:14:03+00:00",
   "lat": 54.5973,
-  "lon": -5.9301
+  "lon": -5.9301,
+  "place": "Belfast",
+  "weather": "Light rain, 9°C"
 }
 ```
 
@@ -30,8 +32,11 @@ the two files; the real time is read from the sidecar.
 | `timestamp` | yes      | ISO 8601 date and time. Include the timezone offset (`+00:00`, `+01:00` or `Z`). Without one, the Mac's local time zone is assumed. |
 | `lat`       | no       | Latitude, −90 to 90. A number, or a number as text. |
 | `lon`       | no       | Longitude, −180 to 180. A number, or a number as text. |
+| `place`     | no       | Place name, copied into the note's `location:`. Text. |
+| `weather`   | no       | Weather description, copied into the note's `weather:`. Text. |
 
 - No location? Leave out `lat` and `lon`, or set them to `null` or `""`. Give both or neither.
+- `place` and `weather` can be left out, `null` or `""` too. The note then leaves those properties empty.
 - Extra keys are ignored, so the Shortcut can add more later without breaking anything.
 
 ## Building it in Shortcuts
@@ -39,10 +44,11 @@ the two files; the real time is read from the sidecar.
 1. **Record Audio**.
 2. **Format Date** (Current Date): Custom format `yyyy-MM-dd'T'HH-mm-ss`. This is the file name.
 3. **Format Date** (Current Date): ISO 8601, include time. This is `timestamp`.
-4. **Get Current Location**, then **Get Details of Locations** for Latitude and Longitude.
-5. **Dictionary** with keys `timestamp`, `lat` and `lon` set from steps 3 and 4.
-6. **Save File**: the recording, to `JournalInbox/<file name>.m4a`. Turn off "Ask Where to Save".
-7. **Save File**: the Dictionary, to `JournalInbox/<file name>.json`.
+4. **Get Current Location**, then **Get Details of Locations** for Latitude, Longitude and a place name (e.g. City).
+5. **Get Current Weather** at the current location; format it as text such as `Light rain, 9°C`.
+6. **Dictionary** with keys `timestamp`, `lat`, `lon`, `place` and `weather` set from steps 3–5.
+7. **Save File**: the recording, to `JournalInbox/<file name>.m4a`. Turn off "Ask Where to Save".
+8. **Save File**: the Dictionary, to `JournalInbox/<file name>.json`.
 
 Save the audio before the JSON. The Mac waits for both files anyway, so the order
 isn't critical.

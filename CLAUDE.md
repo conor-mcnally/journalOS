@@ -29,7 +29,7 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 - **Cut:** Obsidian Git, Kanban board.
 
 ## Open questions
-- Note format: filename is `Journal/YYYY-MM-DD HH-mm Title.md` (times from the recording's own timezone). Still need the note body template (where `NoteTime` `HH:mm` goes, properties block).
+- None right now. Note format is settled: see `src/journalos/note.py` (copies Conor's Shortcut template; `mood` empty and photo blocks omitted while frozen).
 
 ## README
 Must include an architecture diagram, setup steps, and a "Why it's built this way" section. Leave that section as a placeholder for Conor to write himself.
