@@ -10,8 +10,9 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 3. **Transcribe:** `mlx-whisper` locally by default. Groq Whisper is an opt-in fallback enabled by config. Keep transcribers behind one small interface.
 4. **Title:** short title from the transcript. Start simple (local model or first-sentence heuristic); no cloud LLM by default.
 5. **Write note:** create a new Markdown file in the vault, matching Conor's existing entry format (frontmatter incl. date, location for the Obsidian map). Never modify existing notes.
-6. **Archive:** move processed audio + sidecar to an archive folder. Only after the note is confirmed written. Archived audio is deleted after a retention period (default 30 days; `0` = keep forever).
-   - **Retention must be trivially easy to change:** one setting, `AUDIO_RETENTION_DAYS`, in `.env`. No code changes needed, no other place it's defined. Document it in `.env.example` and the README.
+6. **Archive:** move processed audio + sidecar to an archive folder. Only after the note is confirmed written. Archived audio is deleted after a retention period (default 15 days, hard-coded as `DEFAULT_AUDIO_RETENTION_DAYS` in `config.py`; `0` = keep forever).
+   - **Retention must be trivially easy to change:** optionally override with `AUDIO_RETENTION_DAYS` in `.env`. No code changes needed. Document it in `.env.example` and the README.
+   - Config is read from `.env` only; process environment variables do not override it.
 7. **Alert:** macOS notification if any inbox item is older than 24h or processing fails.
 
 ## Constraints
