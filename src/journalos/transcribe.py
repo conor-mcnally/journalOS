@@ -23,6 +23,10 @@ class TranscriptionError(Exception):
     """The audio could not be transcribed."""
 
 
+class FileTooLargeError(TranscriptionError):
+    """The audio is over Groq's upload limit; retrying won't help."""
+
+
 class Transcriber(Protocol):
     def transcribe(self, audio: Path) -> str:
         """Return the transcript (may be empty for silent audio). Raise TranscriptionError on failure."""
@@ -38,7 +42,7 @@ class GroqTranscriber:
     def transcribe(self, audio: Path) -> str:
         size = audio.stat().st_size
         if size > MAX_UPLOAD_BYTES:
-            raise TranscriptionError(
+            raise FileTooLargeError(
                 f"{audio.name} is {size / 1024 / 1024:.1f} MB; Groq accepts up to 25 MB per file"
             )
         try:

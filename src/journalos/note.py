@@ -79,7 +79,7 @@ def render_note(entry: Entry) -> str:
     return "\n".join(lines)
 
 
-def find_note_for_recording(vault: Path, entry: Entry) -> Path | None:
+def find_note_for_recording(vault: Path, recorded_at: datetime, audio_name: str) -> Path | None:
     """Return an existing note made from this recording, if any.
 
     Only notes with the same date and minute in their filename are checked,
@@ -88,8 +88,8 @@ def find_note_for_recording(vault: Path, entry: Entry) -> Path | None:
     folder = vault / JOURNAL_FOLDER
     if not folder.is_dir():
         return None
-    prefix = f"{entry.recorded_at:%Y-%m-%d} {entry.recorded_at:%H-%M} "
-    marker = f"audio:{_q(entry.audio_name)}"
+    prefix = f"{recorded_at:%Y-%m-%d} {recorded_at:%H-%M} "
+    marker = f"audio:{_q(audio_name)}"
     for candidate in sorted(folder.glob(f"{prefix}*.md")):
         try:
             frontmatter = candidate.read_text(encoding="utf-8").split("\n---", 1)[0]
@@ -105,7 +105,7 @@ def write_note(vault: Path, entry: Entry) -> Path:
 
     If this recording already has a note, returns that note's path instead.
     """
-    existing = find_note_for_recording(vault, entry)
+    existing = find_note_for_recording(vault, entry.recorded_at, entry.audio_name)
     if existing is not None:
         return existing
 
