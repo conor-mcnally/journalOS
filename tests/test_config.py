@@ -10,6 +10,7 @@ VALID = {
     "VAULT_PATH": "/tmp/vault",
     "ARCHIVE_PATH": "/tmp/archive",
     "AUDIO_RETENTION_DAYS": "30",
+    "GROQ_API_KEY": "test-key",
 }
 
 
@@ -17,8 +18,7 @@ def test_valid_config_parses():
     c = parse_config(VALID)
     assert c.inbox_path == Path("/tmp/inbox")
     assert c.audio_retention_days == 30
-    assert c.transcriber == "local"
-    assert c.groq_api_key is None
+    assert c.groq_api_key == "test-key"
 
 
 def test_home_is_expanded():
@@ -45,18 +45,13 @@ def test_retention_rejects_bad_values(bad):
 def test_all_problems_reported_together():
     with pytest.raises(ConfigError) as exc:
         parse_config({})
-    assert len(exc.value.problems) == 3
+    assert len(exc.value.problems) == 4
 
 
-def test_unknown_transcriber_rejected():
-    with pytest.raises(ConfigError, match="TRANSCRIBER"):
-        parse_config({**VALID, "TRANSCRIBER": "openai"})
-
-
-def test_groq_requires_key():
+def test_groq_key_required():
+    values = {k: v for k, v in VALID.items() if k != "GROQ_API_KEY"}
     with pytest.raises(ConfigError, match="GROQ_API_KEY"):
-        parse_config({**VALID, "TRANSCRIBER": "groq"})
-    assert parse_config({**VALID, "TRANSCRIBER": "groq", "GROQ_API_KEY": "k"}).groq_api_key == "k"
+        parse_config(values)
 
 
 def test_env_file_is_the_only_source(tmp_path, monkeypatch):
@@ -89,7 +84,7 @@ def test_check_command(tmp_path, capsys):
     env = tmp_path / ".env"
     env.write_text(
         f"INBOX_PATH={tmp_path / 'inbox'}\nVAULT_PATH={tmp_path / 'vault'}\n"
-        f"ARCHIVE_PATH={tmp_path / 'archive'}\nAUDIO_RETENTION_DAYS=0\n"
+        f"ARCHIVE_PATH={tmp_path / 'archive'}\nAUDIO_RETENTION_DAYS=0\nGROQ_API_KEY=test-key\n"
     )
     assert main(["--env-file", str(env), "check"]) == 0
     assert "forever" in capsys.readouterr().out

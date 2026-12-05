@@ -23,7 +23,6 @@ def cmd_check(env_file: Path) -> int:
 
     retention = "forever" if config.audio_retention_days == 0 else f"{config.audio_retention_days} days"
     print("Config OK")
-    print(f"  transcriber:     {config.transcriber}")
     print(f"  audio retention: {retention}")
     return 0
 
