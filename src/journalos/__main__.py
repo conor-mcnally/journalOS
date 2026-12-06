@@ -1,29 +1,94 @@
-"""Command line entry point: `uv run journalos check`."""
+"""Command line entry point.
+
+    uv run journalos check   validate .env and folders
+    uv run journalos once    process whatever is in the inbox now, then exit
+    uv run journalos run     keep running, scanning every 30 seconds (what launchd runs)
+"""
 
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
+import threading
+import time
 from pathlib import Path
 
-from journalos.config import ConfigError, check_paths, load_config
+from journalos.alerts import Alerter
+from journalos.config import Config, ConfigError, check_paths, load_config
+from journalos.logs import setup_logging
+from journalos.pipeline import Status, build_pipeline
+from journalos.runner import Runner
+
+ONCE_SETTLE_SECONDS = 5
 
 
-def cmd_check(env_file: Path) -> int:
+def _load(env_file: Path) -> Config | None:
     try:
         config = load_config(env_file)
     except ConfigError as e:
         print(e, file=sys.stderr)
-        return 1
-
+        return None
     problems = check_paths(config)
     if problems:
         print(ConfigError(problems), file=sys.stderr)
-        return 1
+        return None
+    return config
 
+
+def cmd_check(env_file: Path) -> int:
+    config = _load(env_file)
+    if config is None:
+        return 1
     retention = "forever" if config.audio_retention_days == 0 else f"{config.audio_retention_days} days"
     print("Config OK")
-    print(f"  audio retention: {retention}")
+    print(f"  audio retention:  {retention}")
+    print(f"  transcribe model: {config.groq_transcribe_model}")
+    print(f"  title model:      {config.groq_title_model}")
+    return 0
+
+
+def _runner(config: Config) -> Runner:
+    return Runner(config, build_pipeline(config), Alerter())
+
+
+def cmd_once(env_file: Path) -> int:
+    config = _load(env_file)
+    if config is None:
+        return 1
+    log_file = setup_logging(console=True)
+    runner = _runner(config)
+
+    # Readiness needs two identical scans (files must have stopped changing).
+    first = runner.scan_once()
+    if first is None:
+        return 1
+    if first.items:
+        time.sleep(ONCE_SETTLE_SECONDS)
+    result = runner.scan_once()
+    if result is None:
+        return 1
+
+    if not result.results:
+        waiting = len(result.items)
+        print("Nothing ready in the inbox." + (f" {waiting} recording(s) still syncing or incomplete." if waiting else ""))
+        return 0
+    for r in result.results:
+        detail = r.note.name if r.note else r.reason or ""
+        print(f"{r.stem}: {r.status.value}  {detail}")
+    print(f"Log: {log_file}")
+    return 1 if any(r.status == Status.FAILED for r in result.results) else 0
+
+
+def cmd_run(env_file: Path) -> int:
+    config = _load(env_file)
+    if config is None:
+        return 1
+    setup_logging(console=sys.stderr.isatty())
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    _runner(config).run_forever(stop)
     return 0
 
 
@@ -32,11 +97,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env-file", type=Path, default=Path(".env"), help="path to .env (default: ./.env)")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="validate configuration and folders")
+    sub.add_parser("once", help="process the inbox once, then exit")
+    sub.add_parser("run", help="keep running, scanning the inbox every 30 seconds")
     args = parser.parse_args(argv)
 
-    if args.command == "check":
-        return cmd_check(args.env_file)
-    return 2
+    commands = {"check": cmd_check, "once": cmd_once, "run": cmd_run}
+    return commands[args.command](args.env_file)
 
 
 if __name__ == "__main__":

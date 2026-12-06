@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template: scripts/install_launchd.sh fills in __REPO__ and __LOG_DIR__ and
+  installs the result to ~/Library/LaunchAgents/. Don't edit the installed copy.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.journalos.watcher</string>
+
+    <!-- Runs the project's own virtualenv directly: no uv or network needed at login. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>__REPO__/.venv/bin/journalos</string>
+        <string>--env-file</string>
+        <string>__REPO__/.env</string>
+        <string>run</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+
+    <!-- Start at login; restart if it crashes or exits with an error. -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <!-- Wait at least a minute between restarts, so a bad .env doesn't spin. -->
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
+
+    <!-- Only crashes and startup errors land here; normal logs go to journalos.log. -->
+    <key>StandardOutPath</key>
+    <string>__LOG_DIR__/launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>__LOG_DIR__/launchd.log</string>
+</dict>
+</plist>
