@@ -1,6 +1,7 @@
 """macOS notifications when something needs Conor's attention.
 
-Two alerts:
+Three alerts:
+- the Groq API key has expired or is invalid (at most once a day)
 - a recording failed and was moved to ARCHIVE_PATH/failed/
 - a recording has been sitting in the inbox for over 24 hours
   (e.g. its audio never finished syncing, or its sidecar is missing)
@@ -31,6 +32,7 @@ from journalos.pipeline import Result, Status
 log = logging.getLogger(__name__)
 
 STALE_AFTER = timedelta(hours=24)
+KEY_ALERT_EVERY = timedelta(hours=24)
 APP_NAME = "journalOS"
 
 Notify = Callable[[str, str], None]
@@ -60,10 +62,21 @@ class Alerter:
         self._clock = clock
         self._first_seen: dict[str, datetime] = {}
         self._last_alerted: dict[str, datetime] = {}
+        self._last_key_alert: datetime | None = None
 
     def check(self, items: Iterable[Item], results: Iterable[Result]) -> None:
         """Call once per scan with everything in the inbox and what processing did."""
         now = self._clock()
+        results = list(results)
+
+        if any(r.status == Status.KEY_INVALID for r in results) and (
+            self._last_key_alert is None or now - self._last_key_alert >= KEY_ALERT_EVERY
+        ):
+            self._last_key_alert = now
+            self._notify(
+                f"{APP_NAME}: Groq API key expired",
+                "Replace GROQ_API_KEY in .env, then restart journalOS. Recordings are waiting in the inbox.",
+            )
         present = {item.stem for item in items}
 
         for stem in present:
