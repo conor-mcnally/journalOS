@@ -21,8 +21,25 @@ sed -e "s|__REPO__|$REPO|g" -e "s|__LOG_DIR__|$LOG_DIR|g" \
     "$REPO/launchd/$LABEL.plist.template" > "$PLIST"
 plutil -lint "$PLIST" > /dev/null
 
+# Stop the old copy if running. bootout returns before launchd has fully
+# unloaded it, so wait for it to disappear before starting the new one.
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
+for _ in $(seq 1 20); do
+    launchctl print "$DOMAIN/$LABEL" > /dev/null 2>&1 || break
+    sleep 0.5
+done
+
+# Start it, retrying briefly in case launchd is still busy.
+for attempt in 1 2 3 4 5; do
+    if launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null; then
+        break
+    fi
+    if [ "$attempt" -eq 5 ]; then
+        echo "Could not start journalOS. Try: launchctl bootstrap $DOMAIN \"$PLIST\"" >&2
+        exit 1
+    fi
+    sleep 1
+done
 
 echo
 echo "journalOS is running and will start at login."
