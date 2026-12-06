@@ -43,3 +43,48 @@ def test_missing_file_is_skipped(tmp_path):
     item.sidecar.unlink()
     folder = archive_item(item, tmp_path / "archive", WHEN)
     assert [p.name for p in folder.iterdir()] == [f"{STEM}.m4a"]
+
+
+from datetime import date
+
+from journalos.archive import prune_archive
+
+TODAY = date(2026, 1, 20)
+
+
+def dated(archive, name, files=("a.m4a", "a.json")):
+    folder = archive / name
+    folder.mkdir(parents=True)
+    for f in files:
+        (folder / f).write_bytes(b"x")
+    return folder
+
+
+def test_prune_deletes_only_folders_older_than_retention(tmp_path):
+    keep = dated(tmp_path, "2026-01-05")  # exactly 15 days old: kept
+    old = dated(tmp_path, "2026-01-04")  # 16 days old: deleted
+    assert prune_archive(tmp_path, 15, TODAY) == [old]
+    assert keep.exists() and not old.exists()
+
+
+def test_prune_zero_keeps_forever(tmp_path):
+    old = dated(tmp_path, "2020-01-01")
+    assert prune_archive(tmp_path, 0, TODAY) == []
+    assert old.exists()
+
+
+def test_prune_never_touches_failed_or_non_date_folders(tmp_path):
+    failed = dated(tmp_path, "failed")
+    other = dated(tmp_path, "my stuff")
+    prune_archive(tmp_path, 1, TODAY)
+    assert len(list(failed.iterdir())) == 2 and len(list(other.iterdir())) == 2
+
+
+def test_prune_leaves_unexpected_files(tmp_path):
+    folder = dated(tmp_path, "2020-01-01", files=("a.m4a", "keep-me.txt"))
+    prune_archive(tmp_path, 15, TODAY)
+    assert [p.name for p in folder.iterdir()] == ["keep-me.txt"]
+
+
+def test_prune_missing_archive_is_fine(tmp_path):
+    assert prune_archive(tmp_path / "nope", 15, TODAY) == []

@@ -161,9 +161,16 @@ class Pipeline:
         self._next_try.pop(stem, None)
 
 
-def process_inbox(inbox: Path, tracker: ReadinessTracker, pipeline: Pipeline) -> list[Result]:
+@dataclass(frozen=True)
+class ScanResult:
+    items: list[Item]  # everything in the inbox at the start of the scan
+    results: list[Result]  # what happened to the ones that were ready
+
+
+def process_inbox(inbox: Path, tracker: ReadinessTracker, pipeline: Pipeline) -> ScanResult:
     """One scan: process every recording that is ready."""
-    return [pipeline.process(item) for item in tracker.ready(scan(inbox))]
+    items = scan(inbox)
+    return ScanResult(items, [pipeline.process(item) for item in tracker.ready(items)])
 
 
 def build_pipeline(config: Config) -> Pipeline:

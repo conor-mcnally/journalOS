@@ -167,7 +167,8 @@ def test_process_inbox_waits_for_files_to_settle(dirs):
     root, config = dirs
     drop(root / "inbox")
     tracker, p = ReadinessTracker(), pipeline(config, FakeTranscriber("Words."))
-    assert process_inbox(root / "inbox", tracker, p) == []  # first sighting
-    [result] = process_inbox(root / "inbox", tracker, p)
+    first = process_inbox(root / "inbox", tracker, p)  # first sighting
+    assert [i.stem for i in first.items] == [STEM] and first.results == []
+    [result] = process_inbox(root / "inbox", tracker, p).results
     assert result.status == Status.DONE
-    assert process_inbox(root / "inbox", tracker, p) == []
+    assert process_inbox(root / "inbox", tracker, p).items == []
