@@ -1,0 +1,86 @@
+"""The long-running loop: scan the inbox every 30 seconds.
+
+Each scan:
+1. once per day (and at startup), delete archived audio past retention
+2. process every recording that's ready
+3. send alerts for failures and recordings stuck over 24h
+
+Design notes:
+- Polling rather than file-system events: iCloud events are unreliable, and
+  readiness needs repeated checks anyway (see inbox.py). 30 seconds of delay
+  doesn't matter for a journal.
+- The loop never dies from one bad scan. If the inbox can't be read (iCloud
+  hiccup, drive not mounted yet at login), it logs once and keeps trying,
+  rather than logging the same error every 30 seconds.
+- Stopping (Ctrl+C or launchd) sets an Event, so the loop exits cleanly
+  between scans instead of mid-way through writing a note.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from datetime import date
+
+from journalos.alerts import Alerter
+from journalos.archive import prune_archive
+from journalos.config import Config
+from journalos.inbox import ReadinessTracker
+from journalos.pipeline import Pipeline, ScanResult, process_inbox
+
+log = logging.getLogger(__name__)
+
+SCAN_INTERVAL_SECONDS = 30
+
+
+class Runner:
+    def __init__(
+        self,
+        config: Config,
+        pipeline: Pipeline,
+        alerter: Alerter,
+        today: Callable[[], date] = date.today,
+    ):
+        self._config = config
+        self._pipeline = pipeline
+        self._alerter = alerter
+        self._today = today
+        self._tracker = ReadinessTracker()
+        self._last_prune: date | None = None
+        self._inbox_unreadable = False
+
+    def scan_once(self) -> ScanResult | None:
+        self._prune_if_due()
+        try:
+            result = process_inbox(self._config.inbox_path, self._tracker, self._pipeline)
+        except OSError as e:
+            if not self._inbox_unreadable:
+                log.error("Cannot read the inbox (%s); will keep trying", type(e).__name__)
+                self._inbox_unreadable = True
+            return None
+        if self._inbox_unreadable:
+            log.info("Inbox readable again")
+            self._inbox_unreadable = False
+        self._alerter.check(result.items, result.results)
+        return result
+
+    def run_forever(self, stop: threading.Event, interval: float = SCAN_INTERVAL_SECONDS) -> None:
+        log.info("journalOS started; scanning every %ss", interval)
+        while not stop.is_set():
+            try:
+                self.scan_once()
+            except Exception:
+                log.exception("Unexpected error during scan; continuing")
+            stop.wait(interval)
+        log.info("journalOS stopped")
+
+    def _prune_if_due(self) -> None:
+        today = self._today()
+        if today == self._last_prune:
+            return
+        self._last_prune = today
+        try:
+            prune_archive(self._config.archive_path, self._config.audio_retention_days, today)
+        except OSError:
+            log.exception("Retention clean-up failed; will try again tomorrow")
