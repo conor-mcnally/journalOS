@@ -4,6 +4,7 @@ from datetime import timedelta, timezone
 
 import pytest
 
+from journalos import inbox as inbox_module
 from journalos.inbox import Item, ReadinessTracker, SidecarError, load_sidecar, scan
 
 STEM = "2026-01-02T03-04-05"
@@ -40,6 +41,30 @@ def test_scan_marks_icloud_placeholders_as_syncing(tmp_path):
     (tmp_path / f"{STEM}.json").write_text("{}")
     [item] = scan(tmp_path)
     assert item.syncing and item.audio is None and not item.complete
+
+
+def test_scan_marks_dataless_files_as_syncing(tmp_path, monkeypatch):
+    # Real dataless files can't be made in a test (only iCloud sets the flag), so fake the check.
+    make_pair(tmp_path)
+    audio = tmp_path / f"{STEM}.m4a"
+    monkeypatch.setattr(inbox_module, "_is_dataless", lambda path: path == audio)
+    [item] = scan(tmp_path)
+    assert item.syncing and not item.complete
+    assert item.audio == audio and item.dataless == (audio,)
+
+
+def test_dataless_files_never_become_ready(tmp_path, monkeypatch):
+    make_pair(tmp_path)
+    monkeypatch.setattr(inbox_module, "_is_dataless", lambda path: True)
+    tracker = ReadinessTracker()
+    assert tracker.ready(scan(tmp_path)) == []
+    assert tracker.ready(scan(tmp_path)) == []
+
+
+def test_ordinary_files_are_not_dataless(tmp_path):
+    make_pair(tmp_path)
+    [item] = scan(tmp_path)
+    assert item.dataless == () and not item.syncing
 
 
 def test_scan_ignores_hidden_unrelated_files_and_folders(tmp_path):
