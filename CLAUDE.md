@@ -25,7 +25,7 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 - Keep macOS-only code confined to `alerts.py` (osascript), `logs.py` (log path), `icloud.py` (brctl download) and `launchd/` + `scripts/`, so a later Raspberry Pi port (#12) is a small swap.
 
 ## Scope
-- **v1 only** — the pipeline above, tests, README, launchd plist, demo gif.
+- **v1 only** — the pipeline above, tests, README, launchd plist, demo video.
 - **Frozen until v1 has processed 14 real entries unattended:** mood tracker, insights dashboard, ride routes, journal prompts, photo maps.
 - **Cut:** Obsidian Git, Kanban board.
 
