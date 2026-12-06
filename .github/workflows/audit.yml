@@ -1,0 +1,33 @@
+name: Dependency audit
+
+# Checks every locked dependency against known vulnerabilities (PyPI advisory
+# database). Runs weekly too: new advisories appear even when the code doesn't change.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+
+      # Exactly what uv.lock pins (with hashes), so the audit sees what users install.
+      - name: Export locked dependencies
+        run: uv export --frozen --no-emit-project --format requirements-txt -o requirements.txt
+
+      # pip-audit runs only here, via uvx; it isn't a project dependency.
+      - name: Audit
+        run: uvx pip-audit@2.10.1 --strict --require-hashes --disable-pip -r requirements.txt
