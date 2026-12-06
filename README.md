@@ -171,6 +171,14 @@ uv run pytest
 
 Tests use synthetic recordings and a fake Groq client; they never touch the network, iCloud or a real vault.
 
+On GitHub, every pull request and push to `main` runs:
+
+- **Tests** on macOS (`.github/workflows/tests.yml`).
+- **Dependency audit:** `pip-audit` checks everything pinned in `uv.lock` for known vulnerabilities (`.github/workflows/audit.yml`). It also runs weekly.
+- **CodeQL** code scanning for Python and the workflows (GitHub's default setup, so there's no workflow file). It also runs weekly.
+
+Secret scanning with push protection and Dependabot security updates are on in the repository settings. Dependabot also opens a monthly PR to update the GitHub Actions versions (`.github/dependabot.yml`).
+
 ```
 src/journalos/
 ├── __main__.py     CLI: check, once, run

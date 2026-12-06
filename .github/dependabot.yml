@@ -1,0 +1,11 @@
+# Version updates for the GitHub Actions used in .github/workflows/.
+# (Security updates for Python dependencies are a repo setting, already on.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
