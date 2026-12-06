@@ -157,7 +157,7 @@ When a Focus mode (e.g. Do Not Disturb) is on, notifications go quietly to Notif
 
 ### Troubleshooting
 
-- **Recordings stuck as cloud-only files.** If iCloud's *Optimize Mac Storage* is on, files may stay as placeholders and never download, so journalOS waits for them. Right-click the inbox folder in Finder → *Download Now*, or turn on *Keep Downloaded* for it.
+- **Recordings stuck as cloud-only files.** New recordings often reach the Mac as iCloud placeholders (name and size, no contents yet). journalOS spots these and asks iCloud to download them (the log says *"asking iCloud to download it"*). If one never arrives, you get the 24-hour alert. Right-click the inbox folder in Finder → *Download Now*, or turn on *Keep Downloaded* for it.
 - **Titles are just the first few words.** Groq probably retired the title model. Set `GROQ_TITLE_MODEL` to a current model and restart. The log line *"Title generation failed (…)"* says why.
 - **Nothing happens at all.** Check `~/Library/Logs/journalOS/launchd.log` for startup errors, and run `uv run journalos check`.
 

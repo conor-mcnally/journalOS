@@ -5,8 +5,12 @@ The iPhone Shortcut drops two files per recording into the inbox:
     <stem>.json  the sidecar (timestamp, optional lat/lon)
 
 Design notes:
-- iCloud may show a file as a placeholder (".<name>.icloud") until it has
-  downloaded. Placeholders mark the item as still syncing; we never touch them.
+- iCloud may show a file as a placeholder until it has downloaded. Older
+  macOS uses a separate ".<name>.icloud" file; current macOS uses the real
+  file name with a "dataless" flag (real size, but no contents yet). Both
+  mark the item as still syncing, so we never read them. Dataless files are
+  listed on the Item so the runner can ask iCloud to download them
+  (icloud.py).
 - "Ready" means: both files present, neither is a placeholder, audio is not
   empty, and both files' size + modification time are unchanged since the
   previous scan. Comparing two scans (rather than sleeping and re-checking)
@@ -26,6 +30,7 @@ from pathlib import Path
 AUDIO_SUFFIX = ".m4a"
 SIDECAR_SUFFIX = ".json"
 ICLOUD_SUFFIX = ".icloud"
+SF_DATALESS = 0x40000000  # macOS file flag: contents not downloaded yet (stat.SF_DATALESS from Python 3.13)
 
 
 @dataclass(frozen=True)
@@ -36,10 +41,16 @@ class Item:
     audio: Path | None = None
     sidecar: Path | None = None
     syncing: bool = False  # an iCloud placeholder exists for one of its files
+    dataless: tuple[Path, ...] = ()  # its files that are placeholders waiting to download
 
     @property
     def complete(self) -> bool:
         return self.audio is not None and self.sidecar is not None and not self.syncing
+
+
+def _is_dataless(path: Path) -> bool:
+    # st_flags only exists on macOS/BSD; elsewhere nothing is ever a placeholder.
+    return bool(getattr(path.stat(), "st_flags", 0) & SF_DATALESS)
 
 
 def scan(inbox: Path) -> list[Item]:
@@ -57,10 +68,17 @@ def scan(inbox: Path) -> list[Item]:
         if name.startswith(".") or not entry.is_file():
             continue
         suffix = entry.suffix.lower()
-        if suffix == AUDIO_SUFFIX:
-            found.setdefault(entry.stem, {})["audio"] = entry
-        elif suffix == SIDECAR_SUFFIX:
-            found.setdefault(entry.stem, {})["sidecar"] = entry
+        if suffix not in (AUDIO_SUFFIX, SIDECAR_SUFFIX):
+            continue
+        try:
+            dataless = _is_dataless(entry)
+        except FileNotFoundError:
+            continue  # vanished mid-scan
+        parts = found.setdefault(entry.stem, {})
+        parts["audio" if suffix == AUDIO_SUFFIX else "sidecar"] = entry
+        if dataless:
+            parts["syncing"] = True
+            parts["dataless"] = parts.get("dataless", ()) + (entry,)
 
     return [Item(stem=stem, **parts) for stem, parts in sorted(found.items())]
 

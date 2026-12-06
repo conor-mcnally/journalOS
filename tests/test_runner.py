@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from journalos import __main__ as cli
+from journalos import inbox
 from journalos.config import parse_config
 from journalos.pipeline import Pipeline, Status
 from journalos.runner import Runner
@@ -48,11 +49,11 @@ def drop(config, stem=STEM):
     (config.inbox_path / f"{stem}.json").write_text(json.dumps({"timestamp": "2026-01-02T18:08:30+00:00"}))
 
 
-def make_runner(config, today=date(2026, 1, 3)):
+def make_runner(config, today=date(2026, 1, 3), download=lambda path: None):
     pipeline = Pipeline(config, FakeTranscriber(), FakeTitler(), source="groq-test")
     alerter = RecordingAlerter()
     day = {"value": today}
-    return Runner(config, pipeline, alerter, today=lambda: day["value"]), alerter, day
+    return Runner(config, pipeline, alerter, today=lambda: day["value"], download=download), alerter, day
 
 
 def test_scans_process_and_alert(config):
@@ -62,6 +63,28 @@ def test_scans_process_and_alert(config):
     runner.scan_once()
     assert alerter.checks == [([STEM], []), ([STEM], [Status.DONE])]
     assert (config.vault_path / "Journal" / "2026-01-02 18-08 Test Title.md").exists()
+
+
+def test_placeholders_are_downloaded_then_processed(config, monkeypatch, caplog):
+    caplog.set_level("INFO")
+    drop(config)
+    audio = config.inbox_path / f"{STEM}.m4a"
+    downloading = {audio}
+    monkeypatch.setattr(inbox, "_is_dataless", lambda path: path in downloading)
+    requested = []
+    runner, alerter, _ = make_runner(config, download=requested.append)
+
+    runner.scan_once()
+    runner.scan_once()
+    assert requested == [audio, audio]  # asked again each scan until it arrives
+    assert caplog.text.count("asking iCloud to download") == 1  # but logged once
+    assert alerter.checks[-1] == ([STEM], [])  # never read while a placeholder
+
+    downloading.clear()  # iCloud finished downloading
+    runner.scan_once()
+    runner.scan_once()
+    assert requested == [audio, audio]
+    assert alerter.checks[-1] == ([STEM], [Status.DONE])
 
 
 def test_prunes_at_startup_and_once_per_day(config):
