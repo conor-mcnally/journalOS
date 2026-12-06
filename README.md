@@ -1,5 +1,7 @@
 # journalOS
 
+[![Tests](https://github.com/conor-mcnally/journalOS/actions/workflows/tests.yml/badge.svg)](https://github.com/conor-mcnally/journalOS/actions/workflows/tests.yml)
+
 Talk into your iPhone; a journal entry appears in Obsidian.
 
 journalOS is a small background app for the Mac. You record a voice note with an iPhone Shortcut, and within a minute or so of your Mac seeing it, a new Markdown entry lands in your Obsidian vault: transcribed, titled, dated, and tagged with where you were and what the weather was like.
