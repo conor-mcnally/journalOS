@@ -159,15 +159,15 @@ def test_bad_sidecars_raise(tmp_path, content, message):
         load_sidecar(write(tmp_path, content))
 
 
-def test_sidecar_place_and_weather(tmp_path):
-    s = load_sidecar(write(tmp_path, {"timestamp": "2026-01-02T03:04:05Z", "place": " Test\nTown ", "weather": "Rain, 9°C"}))
-    assert (s.place, s.weather) == ("Test Town", "Rain, 9°C")
+def test_sidecar_place_weather_and_mood(tmp_path):
+    s = load_sidecar(write(tmp_path, {"timestamp": "2026-01-02T03:04:05Z", "place": " Test\nTown ", "weather": "Rain, 9°C", "mood": "calm"}))
+    assert (s.place, s.weather, s.mood) == ("Test Town", "Rain, 9°C", "calm")
 
 
 @pytest.mark.parametrize("value", [None, "", "   "])
 def test_sidecar_place_and_weather_optional(tmp_path, value):
-    s = load_sidecar(write(tmp_path, {"timestamp": "2026-01-02T03:04:05Z", "place": value, "weather": value}))
-    assert s.place is None and s.weather is None
+    s = load_sidecar(write(tmp_path, {"timestamp": "2026-01-02T03:04:05Z", "place": value, "weather": value, "mood": value}))
+    assert s.place is None and s.weather is None and s.mood is None
 
 
 def test_sidecar_place_must_be_text(tmp_path):

@@ -118,6 +118,7 @@ class Sidecar:
     lon: float | None = None
     place: str | None = None  # e.g. "Belfast", worked out on the phone
     weather: str | None = None  # e.g. "Light rain, 9°C", from the phone
+    mood: str | None = None  # e.g. "anxious", from the Mood Grid (Yale Mood Meter word)
 
 
 def load_sidecar(path: Path) -> Sidecar:
@@ -125,7 +126,7 @@ def load_sidecar(path: Path) -> Sidecar:
 
     Expected shape (see docs/inbox-format.md):
         {"timestamp": "2026-12-05T21:14:03+00:00", "lat": 54.6, "lon": -5.9,
-         "place": "Belfast", "weather": "Light rain, 9°C"}
+         "place": "Belfast", "weather": "Light rain, 9°C", "mood": "calm"}
     Everything except timestamp is optional; missing, null or "" means unknown.
     A timestamp without a timezone is treated as this Mac's local time.
     """
@@ -153,8 +154,9 @@ def load_sidecar(path: Path) -> Sidecar:
 
     place = _optional_text(data.get("place"), "place", path)
     weather = _optional_text(data.get("weather"), "weather", path)
+    mood = _optional_text(data.get("mood"), "mood", path)
 
-    return Sidecar(recorded_at=recorded_at, lat=lat, lon=lon, place=place, weather=weather)
+    return Sidecar(recorded_at=recorded_at, lat=lat, lon=lon, place=place, weather=weather, mood=mood)
 
 
 def _optional_text(value: object, key: str, path: Path) -> str | None:

@@ -25,6 +25,7 @@ def entry(**overrides) -> Entry:
         lon=-20.25,
         place="Test Town",
         weather="Rain, 9°C",
+        mood="calm",
     )
     return Entry(**{**values, **overrides})
 
@@ -46,7 +47,7 @@ def test_render_full_note():
         "schema_version: 1\n"
         'title: "Test Title"\n'
         "tags: []\n"
-        "mood:\n"
+        'mood: "calm"\n'
         'location: "Test Town"\n'
         "coordinates: [10.5, -20.25]\n"
         "people: []\n"
@@ -60,7 +61,8 @@ def test_render_full_note():
 
 
 def test_render_without_location_or_weather():
-    note = render_note(entry(lat=None, lon=None, place=None, weather=None))
+    note = render_note(entry(lat=None, lon=None, place=None, weather=None, mood=None))
+    assert "\nmood:\n" in note
     assert "\nlocation:\n" in note
     assert "\ncoordinates: []\n" in note
     assert "\nweather:\n" in note

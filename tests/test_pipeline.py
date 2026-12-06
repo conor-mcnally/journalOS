@@ -9,7 +9,7 @@ from journalos.pipeline import Pipeline, Status, process_inbox
 from journalos.transcribe import FileTooLargeError, TranscriptionError
 
 STEM = "2026-01-02T18-08-30"
-SIDECAR = {"timestamp": "2026-01-02T18:08:30+00:00", "lat": 10.5, "lon": -20.25, "place": "Test Town"}
+SIDECAR = {"timestamp": "2026-01-02T18:08:30+00:00", "lat": 10.5, "lon": -20.25, "place": "Test Town", "mood": "calm"}
 
 
 class FakeTranscriber:
@@ -78,7 +78,8 @@ def test_happy_path_writes_note_then_archives(dirs):
     assert result.status == Status.DONE
     assert result.note == root / "vault" / "Journal" / "2026-01-02 18-08 Test Title.md"
     note = result.note.read_text(encoding="utf-8")
-    assert 'location: "Test Town"' in note and note.endswith("Synthetic words.\n")
+    assert 'location: "Test Town"' in note and 'mood: "calm"' in note
+    assert note.endswith("Synthetic words.\n")
     assert files(root / "archive") == [f"2026-01-02/{STEM}.json", f"2026-01-02/{STEM}.m4a"]
     assert files(root / "inbox") == []
 

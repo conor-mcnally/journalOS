@@ -7,6 +7,8 @@ with the same properties block, then the transcript as the body.
 Design notes:
 - Times come from the recording's own timezone (as the phone's clock showed),
   not the Mac's, so a note recorded abroad keeps its local time.
+- `mood` is copied from the phone (the Mood Grid word) or left empty if
+  skipped. The mood tracker itself is frozen; this just records the value.
 - Text values are written in double quotes, so a title like "No" or "1984"
   isn't read as true/false or a number. JSON string syntax is valid YAML, so
   json.dumps does the escaping.
@@ -44,6 +46,7 @@ class Entry:
     lon: float | None = None
     place: str | None = None
     weather: str | None = None
+    mood: str | None = None
 
 
 def note_filename(entry: Entry) -> str:
@@ -64,7 +67,7 @@ def render_note(entry: Entry) -> str:
         f"schema_version: {SCHEMA_VERSION}",
         f"title:{_q(entry.title)}",
         "tags: []",
-        "mood:",
+        f"mood:{_q(entry.mood)}",
         f"location:{_q(entry.place)}",
         f"coordinates: {coordinates}",
         "people: []",

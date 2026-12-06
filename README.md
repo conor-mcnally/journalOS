@@ -20,7 +20,7 @@ flowchart TD
     C -.-> F[macOS notification<br/>failed, stuck 24h, or Groq key expired]
 ```
 
-1. **Capture (iPhone).** A Shortcut records audio and saves two files to `iCloud Drive/JournalInbox/`: the recording (`.m4a`) and a small JSON file with the time, coordinates, place name and weather *at the moment you recorded*. The format is in [`docs/inbox-format.md`](docs/inbox-format.md).
+1. **Capture (iPhone).** A Shortcut records audio and saves two files to `iCloud Drive/JournalInbox/`: the recording (`.m4a`) and a small JSON file with the time, coordinates, place name, weather and your mood (picked from a Mood Meter grid) *at the moment you recorded*. The format is in [`docs/inbox-format.md`](docs/inbox-format.md).
 2. **Wait until ready.** The Mac waits until both files have fully synced and stopped changing.
 3. **Transcribe.** The audio goes to Groq's hosted Whisper (`whisper-large-v3-turbo`).
 4. **Title.** A Groq LLM writes a short title, or uses the one you say out loud if you start with it ("Sunday walk. So today I…"). If that fails for any reason, the first few words of the transcript are used instead, so a title never blocks a note.
@@ -39,7 +39,7 @@ time: "00:41"
 schema_version: 1
 title: "Background test"
 tags: []
-mood:
+mood: "calm"
 location: "Belfast, Northern Ireland"
 coordinates: [54.5973, -5.9301]
 people: []
