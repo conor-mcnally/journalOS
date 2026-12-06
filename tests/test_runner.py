@@ -65,20 +65,19 @@ def test_scans_process_and_alert(config):
 
 
 def test_prunes_at_startup_and_once_per_day(config):
-    old = config.archive_path / "2025-12-01"
-    old.mkdir()
-    (old / "a.m4a").write_bytes(b"x")
+    audio = config.archive_path / "2025-12-01" / "a.m4a"
+    audio.parent.mkdir()
+    audio.write_bytes(b"x")
     runner, _, day = make_runner(config)
     runner.scan_once()
-    assert not old.exists()
+    assert not audio.exists()
 
-    old.mkdir()
-    (old / "a.m4a").write_bytes(b"x")
+    audio.write_bytes(b"x")
     runner.scan_once()  # same day: no prune
-    assert old.exists()
+    assert audio.exists()
     day["value"] += timedelta(days=1)
     runner.scan_once()
-    assert not old.exists()
+    assert not audio.exists()
 
 
 def test_unreadable_inbox_logs_once_and_recovers(config, caplog):

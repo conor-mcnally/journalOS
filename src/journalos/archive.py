@@ -10,8 +10,12 @@ Layout:
         └── 2026-12-05T22-00-00.json
 
 Design notes:
-- Date folders make retention (PR 6) a matter of deleting whole folders older
-  than AUDIO_RETENTION_DAYS, without parsing filenames.
+- Date folders make retention simple: audio in folders older than
+  AUDIO_RETENTION_DAYS is deleted, without parsing filenames.
+- Sidecar JSON files are kept permanently. They hold only what the phone
+  captured (time, coordinates, place, weather), never journal text, are a
+  few hundred bytes each, and are the original record if a later feature
+  needs a field the notes don't use yet.
 - failed/ is never touched by retention, so nothing you might want to rescue
   is deleted automatically.
 - Nothing is ever overwritten: if a file of the same name is already in the
@@ -27,7 +31,7 @@ import shutil
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from journalos.inbox import AUDIO_SUFFIX, SIDECAR_SUFFIX, Item
+from journalos.inbox import AUDIO_SUFFIX, Item
 
 log = logging.getLogger(__name__)
 
@@ -64,14 +68,14 @@ def _free_path(path: Path) -> Path:
 
 
 def prune_archive(archive_root: Path, retention_days: int, today: date) -> list[Path]:
-    """Delete archived recordings older than retention_days. Returns the date folders cleared.
+    """Delete archived audio older than retention_days. Returns the folders audio was deleted from.
 
-    A folder dated exactly retention_days ago is kept; one day older is deleted.
+    A folder dated exactly retention_days ago is kept; one day older loses its audio.
     retention_days=0 means keep forever.
 
     Deliberately cautious: only folders named like a date (yyyy-mm-dd) are
-    considered, only .m4a/.json files inside them are deleted, and the folder
-    is removed only if that leaves it empty. failed/ is never touched.
+    considered and only .m4a files inside them are deleted. Sidecar JSON and
+    anything else stay. failed/ is never touched.
     """
     if retention_days == 0 or not archive_root.is_dir():
         return []
@@ -86,14 +90,11 @@ def prune_archive(archive_root: Path, retention_days: int, today: date) -> list[
             continue  # failed/ and anything else that isn't a date folder
         if folder_date >= cutoff:
             continue
-        for f in folder.iterdir():
-            if f.is_file() and f.suffix.lower() in (AUDIO_SUFFIX, SIDECAR_SUFFIX):
-                f.unlink()
-        try:
-            folder.rmdir()
-        except OSError:
-            log.warning("Left %s in place: it contains other files", folder.name)
-        cleared.append(folder)
+        audio = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() == AUDIO_SUFFIX]
+        for f in audio:
+            f.unlink()
+        if audio:
+            cleared.append(folder)
     if cleared:
-        log.info("Retention: cleared %d archive folder(s) older than %d days", len(cleared), retention_days)
+        log.info("Retention: deleted audio from %d archive folder(s) older than %d days", len(cleared), retention_days)
     return cleared
