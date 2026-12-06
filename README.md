@@ -1,5 +1,9 @@
 # journalOS
 
+
+https://github.com/user-attachments/assets/86936fe9-67fe-4e65-bab3-5a30df172018
+
+
 [![Tests](https://github.com/conor-mcnally/journalOS/actions/workflows/tests.yml/badge.svg)](https://github.com/conor-mcnally/journalOS/actions/workflows/tests.yml)
 
 Talk into your iPhone; a journal entry appears in Obsidian.
