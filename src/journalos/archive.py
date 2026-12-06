@@ -22,11 +22,14 @@ Design notes:
 
 from __future__ import annotations
 
+import logging
 import shutil
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from journalos.inbox import Item
+from journalos.inbox import AUDIO_SUFFIX, SIDECAR_SUFFIX, Item
+
+log = logging.getLogger(__name__)
 
 FAILED_FOLDER = "failed"
 
@@ -58,3 +61,39 @@ def _free_path(path: Path) -> Path:
         if not candidate.exists():
             return candidate
         n += 1
+
+
+def prune_archive(archive_root: Path, retention_days: int, today: date) -> list[Path]:
+    """Delete archived recordings older than retention_days. Returns the date folders cleared.
+
+    A folder dated exactly retention_days ago is kept; one day older is deleted.
+    retention_days=0 means keep forever.
+
+    Deliberately cautious: only folders named like a date (yyyy-mm-dd) are
+    considered, only .m4a/.json files inside them are deleted, and the folder
+    is removed only if that leaves it empty. failed/ is never touched.
+    """
+    if retention_days == 0 or not archive_root.is_dir():
+        return []
+    cutoff = today - timedelta(days=retention_days)
+    cleared = []
+    for folder in sorted(archive_root.iterdir()):
+        if not folder.is_dir():
+            continue
+        try:
+            folder_date = date.fromisoformat(folder.name)
+        except ValueError:
+            continue  # failed/ and anything else that isn't a date folder
+        if folder_date >= cutoff:
+            continue
+        for f in folder.iterdir():
+            if f.is_file() and f.suffix.lower() in (AUDIO_SUFFIX, SIDECAR_SUFFIX):
+                f.unlink()
+        try:
+            folder.rmdir()
+        except OSError:
+            log.warning("Left %s in place: it contains other files", folder.name)
+        cleared.append(folder)
+    if cleared:
+        log.info("Retention: cleared %d archive folder(s) older than %d days", len(cleared), retention_days)
+    return cleared
