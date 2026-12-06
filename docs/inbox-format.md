@@ -60,6 +60,7 @@ Two shortcuts: **Journal OS** (the main one) and **Journal OS - Mood** (the Mood
 11. **Dictionary** with keys `timestamp`, `place`, `weather`, `mood` (Text) and `lat`, `lon` (Number).
 12. **Text** containing just the Dictionary (this turns it into JSON), then **Set Name** to `<file name>.json`.
 13. **Save File** to **iCloud Drive → JournalInbox**, same settings as step 6.
+14. **Open App**: Shortcuts. Otherwise the Mood Grid leaves you in Scriptable. This is safe here, unlike in the script, because everything is already saved. (iOS no longer has a "Go to Home Screen" action.)
 
 The audio is saved straight after recording, before location, weather and mood. If any later step fails, the recording is already safe in the inbox. It waits there without its JSON, and after 24 hours the Mac alerts you.
 
@@ -69,7 +70,7 @@ The audio is saved straight after recording, before location, weather and mood. 
 2. **Get Dictionary from** the Script Result.
 3. **Stop and Output** the Dictionary.
 
-The script shows the Mood Meter grid and returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, you're left in Scriptable. The rest of Journal OS carries on in the background, so you can just swipe home.
+The script shows the Mood Meter grid and returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, Scriptable is still on screen. Journal OS carries on in the background, saves the JSON, then switches back to Shortcuts (step 14).
 
 ### Pitfalls
 
