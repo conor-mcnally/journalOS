@@ -8,7 +8,7 @@ flowchart TD
     B --> C[Mac watcher - Python]
     C <--> G[Groq API<br/>Whisper transcript + title]
     C --> D[Obsidian vault - iCloud<br/>new Markdown entry]
-    C --> E[Audio archive<br/>kept 15 days]
+    C --> E[Local archive<br/>audio kept 15 days<br/>JSON kept permanently]
     C -.-> F[macOS alert<br/>stuck over 24h or failed]
 ```
 
