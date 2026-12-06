@@ -100,3 +100,20 @@ def test_notify_failure_is_logged_not_raised(monkeypatch, caplog):
     monkeypatch.setattr(alerts.subprocess, "run", boom)
     notify_macos("t", "m")
     assert "Could not show notification" in caplog.text
+
+
+def test_key_alert_says_what_to_do_and_repeats_daily():
+    alerter, sent, clock = setup()
+    expired = [Result("a", Status.KEY_INVALID, reason="x"), Result("b", Status.KEY_INVALID, reason="x")]
+    alerter.check([Item("a"), Item("b")], expired)
+    assert sent == [(
+        "journalOS: Groq API key expired",
+        "Replace GROQ_API_KEY in .env, then restart journalOS. Recordings are waiting in the inbox.",
+    )]
+    clock.now += timedelta(hours=1)
+    alerter.check([Item("a"), Item("b")], expired)
+    assert len(sent) == 1
+    clock.now += timedelta(hours=23)
+    alerter.check([Item("a"), Item("b")], expired)
+    key_alerts = [t for t, _ in sent if t == "journalOS: Groq API key expired"]
+    assert len(key_alerts) == 2  # (a daily "stuck" alert also fires by now, which is fine)

@@ -172,3 +172,24 @@ def test_process_inbox_waits_for_files_to_settle(dirs):
     [result] = process_inbox(root / "inbox", tracker, p).results
     assert result.status == Status.DONE
     assert process_inbox(root / "inbox", tracker, p).items == []
+
+
+from journalos.transcribe import GroqKeyError
+
+
+def test_invalid_key_leaves_recording_in_inbox_and_rechecks(dirs):
+    root, config = dirs
+    clock = Clock()
+    transcriber = FakeTranscriber(GroqKeyError("Groq API key expired or invalid"))
+    p = pipeline(config, transcriber, clock=clock)
+    item = drop(root / "inbox")
+
+    for _ in range(5):  # never counts towards the 3 attempts
+        assert p.process(item).status == Status.KEY_INVALID
+        assert p.process(item).status == Status.WAITING
+        clock.now += timedelta(minutes=10)
+    assert files(root / "inbox") == [f"{STEM}.json", f"{STEM}.m4a"]
+    assert files(root / "archive") == []
+
+    transcriber.outcomes = ["Words."]  # key replaced
+    assert p.process(item).status == Status.DONE

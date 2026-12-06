@@ -23,6 +23,10 @@ class TranscriptionError(Exception):
     """The audio could not be transcribed."""
 
 
+class GroqKeyError(TranscriptionError):
+    """Groq rejected the API key (expired, revoked or mistyped)."""
+
+
 class FileTooLargeError(TranscriptionError):
     """The audio is over Groq's upload limit; retrying won't help."""
 
@@ -53,6 +57,8 @@ class GroqTranscriber:
                 response_format="json",
                 temperature=0,
             )
+        except (groq.AuthenticationError, groq.PermissionDeniedError) as e:
+            raise GroqKeyError("Groq API key expired or invalid") from e
         except groq.APIError as e:
             raise TranscriptionError(f"Groq transcription failed: {type(e).__name__}") from e
         return (getattr(result, "text", None) or "").strip()

@@ -10,6 +10,9 @@ Design notes:
       won't help, so the recording goes straight to ARCHIVE_PATH/failed/.
     * temporary (Groq down, network, disk hiccup): retried after 1 minute,
       then 10 minutes; after the 3rd failed attempt it goes to failed/.
+- An expired or invalid Groq key is its own case: recordings stay in the
+  inbox (not failed/), attempts aren't counted, and we check again every
+  10 minutes. Once the key is replaced and the app restarted, they process.
 - Attempt counts live in memory. If the app restarts, a recording gets a
   fresh 3 attempts, which is harmless.
 - Log messages name the recording and the error type, never transcript text.
@@ -29,12 +32,13 @@ from journalos.config import Config
 from journalos.inbox import Item, ReadinessTracker, SidecarError, load_sidecar, scan
 from journalos.note import Entry, NoteExistsError, find_note_for_recording, write_note
 from journalos.title import Titler, make_title
-from journalos.transcribe import FileTooLargeError, Transcriber
+from journalos.transcribe import FileTooLargeError, GroqKeyError, Transcriber
 
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=10))  # wait after attempt 1, 2
+KEY_RECHECK_DELAY = timedelta(minutes=10)
 
 
 class Status(StrEnum):
@@ -43,6 +47,7 @@ class Status(StrEnum):
     RETRY = "retry"  # temporary failure; will try again later
     WAITING = "waiting"  # waiting for the next retry time
     FAILED = "failed"  # moved to failed/
+    KEY_INVALID = "key_invalid"  # Groq key expired/invalid; left in the inbox
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,10 @@ class Pipeline:
             note, already_done = self._process(item)
         except PermanentError as e:
             return self._fail(item, str(e))
+        except GroqKeyError as e:
+            self._next_try[item.stem] = now + KEY_RECHECK_DELAY
+            log.error("%s: %s; left in the inbox", item.stem, e)
+            return Result(item.stem, Status.KEY_INVALID, reason=str(e))
         except Exception as e:  # temporary: retry later
             reason = f"{type(e).__name__}: {e}"
             attempts = self._attempts.get(item.stem, 0) + 1

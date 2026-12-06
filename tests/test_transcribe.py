@@ -36,3 +36,17 @@ def test_oversized_file_rejected_before_upload(audio, monkeypatch):
     with pytest.raises(TranscriptionError, match="25 MB"):
         GroqTranscriber(client, model="m").transcribe(audio)
     assert client.calls == []
+
+
+import groq
+import httpx
+
+from journalos.transcribe import GroqKeyError
+
+
+@pytest.mark.parametrize("error_cls, status", [(groq.AuthenticationError, 401), (groq.PermissionDeniedError, 403)])
+def test_rejected_key_raises_key_error(audio, error_cls, status):
+    response = httpx.Response(status, request=httpx.Request("POST", "https://example.invalid"))
+    error = error_cls("Invalid API Key", response=response, body=None)
+    with pytest.raises(GroqKeyError, match="expired or invalid"):
+        GroqTranscriber(FakeGroq(error=error), model="m").transcribe(audio)
