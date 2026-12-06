@@ -11,8 +11,9 @@ def connection_error() -> groq.APIConnectionError:
 
 
 class FakeGroq:
-    def __init__(self, transcript="", title="", error: Exception | None = None):
+    def __init__(self, transcript="", title="", error: Exception | None = None, duration: float | None = 10.0):
         self.transcript = transcript
+        self.duration = duration
         self.title = title
         self.error = error
         self.calls: list[dict] = []
@@ -23,7 +24,7 @@ class FakeGroq:
         self.calls.append(kwargs)
         if self.error:
             raise self.error
-        return SimpleNamespace(text=self.transcript)
+        return SimpleNamespace(text=self.transcript, duration=self.duration)
 
     def _complete(self, **kwargs):
         self.calls.append(kwargs)

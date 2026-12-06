@@ -6,10 +6,13 @@ Design notes:
 - Before calling Groq, we check whether this recording already has a note
   (e.g. the app crashed before archiving last time). If so, we just archive it.
 - Two kinds of failure:
-    * permanent (bad sidecar, file too big, silence, name clash): retrying
+    * permanent (bad sidecar, file too big, name clash): retrying
       won't help, so the recording goes straight to ARCHIVE_PATH/failed/.
     * temporary (Groq down, network, disk hiccup): retried after 1 minute,
       then 10 minutes; after the 3rd failed attempt it goes to failed/.
+- No speech (silence, or an accidental tap under 2 seconds; see
+  transcribe.py) isn't a failure: the recording is archived as usual, with
+  no note and no alert, just a log line.
 - An expired or invalid Groq key is its own case: recordings stay in the
   inbox (not failed/), attempts aren't counted, and we check again every
   10 minutes. Once the key is replaced and the app restarted, they process.
@@ -44,6 +47,7 @@ KEY_RECHECK_DELAY = timedelta(minutes=10)
 class Status(StrEnum):
     DONE = "done"  # note written, audio archived
     ALREADY_DONE = "already_done"  # note existed already; audio archived
+    SKIPPED = "skipped"  # no speech; archived without a note
     RETRY = "retry"  # temporary failure; will try again later
     WAITING = "waiting"  # waiting for the next retry time
     FAILED = "failed"  # moved to failed/
@@ -90,7 +94,7 @@ class Pipeline:
             return Result(item.stem, Status.WAITING)
 
         try:
-            note, already_done = self._process(item)
+            status, note = self._process(item)
         except PermanentError as e:
             return self._fail(item, str(e))
         except GroqKeyError as e:
@@ -108,13 +112,15 @@ class Pipeline:
             return Result(item.stem, Status.RETRY, reason=reason)
 
         self._forget(item.stem)
-        if already_done:
+        if status == Status.SKIPPED:
+            log.info("%s: skipped: no speech; archived without a note", item.stem)
+        elif status == Status.ALREADY_DONE:
             log.info("%s: note already existed; archived audio", item.stem)
-            return Result(item.stem, Status.ALREADY_DONE, note=note)
-        log.info("%s: wrote %s", item.stem, note.name)
-        return Result(item.stem, Status.DONE, note=note)
+        else:
+            log.info("%s: wrote %s", item.stem, note.name)  # type: ignore[union-attr]
+        return Result(item.stem, status, note=note)
 
-    def _process(self, item: Item) -> tuple[Path, bool]:
+    def _process(self, item: Item) -> tuple[Status, Path | None]:
         assert item.audio is not None and item.sidecar is not None
         vault, archive = self._config.vault_path, self._config.archive_path
 
@@ -126,14 +132,15 @@ class Pipeline:
         existing = find_note_for_recording(vault, sidecar.recorded_at, item.audio.name)
         if existing is not None:
             archive_item(item, archive, sidecar.recorded_at)
-            return existing, True
+            return Status.ALREADY_DONE, existing
 
         try:
             transcript = self._transcriber.transcribe(item.audio)
         except FileTooLargeError as e:
             raise PermanentError(str(e)) from e
         if not transcript.strip():
-            raise PermanentError("no speech detected")
+            archive_item(item, archive, sidecar.recorded_at)
+            return Status.SKIPPED, None
 
         entry = Entry(
             recorded_at=sidecar.recorded_at,
@@ -153,7 +160,7 @@ class Pipeline:
             raise PermanentError(str(e)) from e
 
         archive_item(item, archive, sidecar.recorded_at)
-        return note, False
+        return Status.DONE, note
 
     def _fail(self, item: Item, reason: str) -> Result:
         self._forget(item.stem)

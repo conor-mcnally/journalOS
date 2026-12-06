@@ -7,6 +7,12 @@ Design notes:
 - The Groq client is passed in rather than created here. Tests pass a fake,
   so they never touch the network or need an API key.
 - Error messages never include transcript text, so logs stay content-free.
+- Recordings under MIN_SPEECH_SECONDS count as having no speech: Whisper
+  invents words for silence (a 0.9 s accidental tap came back as "Wild."),
+  so an empty transcript alone can't catch them. Groq's verbose_json reports
+  the audio length for free. Its no_speech_prob was always 0 in testing, so
+  it isn't used. If the length is missing, we keep the transcript: a stray
+  note is better than a lost entry.
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ from typing import Any, Protocol
 import groq
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # Groq free tier file limit
+MIN_SPEECH_SECONDS = 2.0  # shorter recordings are treated as accidental taps
 
 
 class TranscriptionError(Exception):
@@ -33,7 +40,7 @@ class FileTooLargeError(TranscriptionError):
 
 class Transcriber(Protocol):
     def transcribe(self, audio: Path) -> str:
-        """Return the transcript (may be empty for silent audio). Raise TranscriptionError on failure."""
+        """Return the transcript, or "" if there's no speech. Raise TranscriptionError on failure."""
         ...
 
 
@@ -54,11 +61,14 @@ class GroqTranscriber:
                 file=(audio.name, audio.read_bytes()),
                 model=self._model,
                 language=self._language,
-                response_format="json",
+                response_format="verbose_json",
                 temperature=0,
             )
         except (groq.AuthenticationError, groq.PermissionDeniedError) as e:
             raise GroqKeyError("Groq API key expired or invalid") from e
         except groq.APIError as e:
             raise TranscriptionError(f"Groq transcription failed: {type(e).__name__}") from e
+        duration = getattr(result, "duration", None)
+        if isinstance(duration, (int, float)) and duration < MIN_SPEECH_SECONDS:
+            return ""
         return (getattr(result, "text", None) or "").strip()

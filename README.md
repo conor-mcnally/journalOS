@@ -149,9 +149,11 @@ Build a Shortcut that saves the audio and JSON into `JournalInbox` as described 
 
 | Notification | What happened | What to do |
 |---|---|---|
-| **Recording failed** | Moved to `ARCHIVE_PATH/failed/`. The message says why (e.g. *no speech detected*, *file too large*, *broken JSON*). Temporary problems like Groq being down are retried after 1 and 10 minutes first. | Check the reason. To retry, move both files from `failed/` back into the inbox. `failed/` is never auto-deleted. |
+| **Recording failed** | Moved to `ARCHIVE_PATH/failed/`. The message says why (e.g. *file too large*, *broken JSON*). Temporary problems like Groq being down are retried after 1 and 10 minutes first. | Check the reason. To retry, move both files from `failed/` back into the inbox. `failed/` is never auto-deleted. |
 | **Recording stuck** | Something has sat in the inbox for 24 h: usually audio that never finished syncing, or a JSON file without its audio. | Open the inbox in Finder. If files show a cloud icon, click to download them (see *Troubleshooting*). |
 | **Groq API key expired** | Groq rejected the key. Recordings stay in the inbox; nothing is moved to `failed/`. | Create a new key at console.groq.com, paste it into `.env` as `GROQ_API_KEY`, and run `scripts/install_launchd.sh`. Waiting recordings then process automatically. |
+
+Recordings with no speech, including accidental taps under 2 seconds, are archived without a note and don't notify you. The log shows *"skipped: no speech"*.
 
 When a Focus mode (e.g. Do Not Disturb) is on, notifications go quietly to Notification Centre. To let them through, allow **Script Editor** in that Focus's settings.
 
