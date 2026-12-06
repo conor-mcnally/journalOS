@@ -60,11 +60,18 @@ def dated(archive, name, files=("a.m4a", "a.json")):
     return folder
 
 
-def test_prune_deletes_only_folders_older_than_retention(tmp_path):
-    keep = dated(tmp_path, "2026-01-05")  # exactly 15 days old: kept
-    old = dated(tmp_path, "2026-01-04")  # 16 days old: deleted
+def test_prune_deletes_audio_only_from_folders_older_than_retention(tmp_path):
+    keep = dated(tmp_path, "2026-01-05")  # exactly 15 days old: untouched
+    old = dated(tmp_path, "2026-01-04")  # 16 days old: audio deleted
     assert prune_archive(tmp_path, 15, TODAY) == [old]
-    assert keep.exists() and not old.exists()
+    assert sorted(p.name for p in keep.iterdir()) == ["a.json", "a.m4a"]
+    assert [p.name for p in old.iterdir()] == ["a.json"]  # sidecar kept forever
+
+
+def test_prune_reports_nothing_once_audio_is_gone(tmp_path):
+    dated(tmp_path, "2026-01-01")
+    prune_archive(tmp_path, 15, TODAY)
+    assert prune_archive(tmp_path, 15, TODAY) == []
 
 
 def test_prune_zero_keeps_forever(tmp_path):
