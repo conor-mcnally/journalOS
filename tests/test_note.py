@@ -97,7 +97,8 @@ def test_same_recording_is_not_written_twice_even_with_a_new_title(tmp_path):
 
 def test_find_ignores_other_recordings_in_the_same_minute(tmp_path):
     write_note(tmp_path, entry(audio_name="other.m4a", title="Other"))
-    assert find_note_for_recording(tmp_path, entry()) is None
+    e = entry()
+    assert find_note_for_recording(tmp_path, e.recorded_at, e.audio_name) is None
 
 
 def test_find_ignores_audio_mentioned_only_in_the_body(tmp_path):
@@ -106,4 +107,5 @@ def test_find_ignores_audio_mentioned_only_in_the_body(tmp_path):
     (journal / "2026-01-02 18-08 Hand Written.md").write_text(
         '---\ntitle: "x"\n---\naudio: "2026-01-02T18-08-30.m4a"\n', encoding="utf-8"
     )
-    assert find_note_for_recording(tmp_path, entry()) is None
+    e = entry()
+    assert find_note_for_recording(tmp_path, e.recorded_at, e.audio_name) is None
