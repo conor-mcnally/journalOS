@@ -103,7 +103,6 @@ def test_existing_note_skips_groq_and_just_archives(dirs):
     [
         ("not json", "Words.", "cannot read JSON"),
         (SIDECAR, FileTooLargeError("too big"), "too big"),
-        (SIDECAR, "   ", "no speech detected"),
     ],
 )
 def test_permanent_errors_fail_immediately(dirs, sidecar, outcome, reason):
@@ -114,6 +113,18 @@ def test_permanent_errors_fail_immediately(dirs, sidecar, outcome, reason):
     assert reason in result.reason
     assert files(root / "archive") == [f"failed/{STEM}.json", f"failed/{STEM}.m4a"]
     assert files(root / "vault") == []
+
+
+def test_no_speech_is_archived_quietly_without_a_note(dirs, caplog):
+    caplog.set_level("INFO")
+    root, config = dirs
+    result = pipeline(config, FakeTranscriber("   ")).process(drop(root / "inbox"))
+    assert result.status == Status.SKIPPED and result.note is None
+    assert files(root / "vault") == []
+    assert files(root / "inbox") == []
+    assert files(root / "archive") == [f"2026-01-02/{STEM}.json", f"2026-01-02/{STEM}.m4a"]
+    assert "skipped: no speech" in caplog.text
+    assert "ERROR" not in caplog.text
 
 
 def test_name_clash_with_a_different_note_fails_without_touching_it(dirs):

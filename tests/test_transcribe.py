@@ -19,10 +19,21 @@ def test_returns_stripped_transcript_and_sends_expected_request(audio):
     assert call["file"] == (audio.name, b"fake audio bytes")
     assert call["model"] == "whisper-test"
     assert call["language"] == "en"
+    assert call["response_format"] == "verbose_json"  # includes the audio length
 
 
 def test_silent_audio_gives_empty_transcript(audio):
     assert GroqTranscriber(FakeGroq(transcript=None), model="m").transcribe(audio) == ""
+
+
+def test_recordings_under_two_seconds_count_as_no_speech(audio):
+    # Whisper hallucinates words for silence, e.g. "Wild." for an accidental 0.9 s tap.
+    assert GroqTranscriber(FakeGroq(transcript="Wild.", duration=0.9), model="m").transcribe(audio) == ""
+    assert GroqTranscriber(FakeGroq(transcript="Good day.", duration=2.0), model="m").transcribe(audio) == "Good day."
+
+
+def test_missing_duration_keeps_the_transcript(audio):
+    assert GroqTranscriber(FakeGroq(transcript="Words.", duration=None), model="m").transcribe(audio) == "Words."
 
 
 def test_api_errors_become_transcription_errors(audio):
