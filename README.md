@@ -202,9 +202,15 @@ Transcription and titling each sit behind a one-method interface, so swapping Gr
 
 ## Why it's built this way
 
-<!-- Conor: write this section yourself. -->
+I built this to replace my old journaling routine: talk to ChatGPT, copy what it wrote, paste it into Apple Journal. It worked, but it was clunky, and my entries ended up locked inside an app.
 
-_Coming soon._
+Now I talk into my phone and the entry turns up in Obsidian on its own. At least with this I own it: every entry is a plain Markdown file in my vault, so I can do fun stuff with them later, like tracking my mood over time or mapping where I was.
+
+A few choices follow from that:
+
+- **Groq for transcription, not on-device.** Running Whisper locally meant about 2.6 GB of downloads, plus another model for titles. That's too heavy for a journal app. Groq's free tier covers my usage, with Zero Data Retention switched on. I'll move to an on-device option once a lightweight one exists ([#4](https://github.com/conor-mcnally/journalOS/issues/4)).
+- **No server.** The phone drops files into iCloud and the Mac picks them up. If the Mac is off, recordings just wait.
+- **It never touches existing notes.** journalOS only ever creates new entries, so it can't damage anything already in the vault.
 
 ## Roadmap
 
