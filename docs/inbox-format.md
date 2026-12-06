@@ -22,7 +22,7 @@ the two files; the real time is read from the sidecar.
   "timestamp": "2026-12-05T21:14:03+00:00",
   "lat": 54.5973,
   "lon": -5.9301,
-  "place": "Belfast",
+  "place": "Belfast, Northern Ireland",
   "weather": "Light rain, 9°C",
   "mood": "calm"
 }
@@ -33,7 +33,7 @@ the two files; the real time is read from the sidecar.
 | `timestamp` | yes      | ISO 8601 date and time. Include the timezone offset (`+00:00`, `+01:00` or `Z`). Without one, the Mac's local time zone is assumed. |
 | `lat`       | no       | Latitude, −90 to 90. A number, or a number as text. |
 | `lon`       | no       | Longitude, −180 to 180. A number, or a number as text. |
-| `place`     | no       | Place name, copied into the note's `location:`. Text. |
+| `place`     | no       | Place name (e.g. `Belfast, Northern Ireland`), copied into the note's `location:`. Text. |
 | `weather`   | no       | Weather description, copied into the note's `weather:`. Text. |
 | `mood`      | no       | Mood word from the Mood Grid (e.g. `calm`), copied into the note's `mood:`. Text. |
 
@@ -43,17 +43,40 @@ the two files; the real time is read from the sidecar.
 
 ## Building it in Shortcuts
 
-1. **Record Audio**.
-2. **Format Date** (Current Date): Custom format `yyyy-MM-dd'T'HH-mm-ss`. This is the file name.
-3. **Format Date** (Current Date): ISO 8601, include time. This is `timestamp`.
-4. **Get Current Location**, then **Get Details of Locations** for Latitude, Longitude and a place name (e.g. City).
-5. **Get Current Weather** at the current location; format it as text such as `Light rain, 9°C`.
-6. **Run Script** "Journal OS - Mood Grid" (Scriptable), then **Get Dictionary Value** `mood` from its output.
-7. **Dictionary** with keys `timestamp`, `lat`, `lon`, `place`, `weather` and `mood` set from steps 3–6.
-8. **Save File**: the recording, to `JournalInbox/<file name>.m4a`. Turn off "Ask Where to Save".
-9. **Save File**: the Dictionary, to `JournalInbox/<file name>.json`.
+Two shortcuts: **Journal OS** (the main one) and **Journal OS - Mood** (the Mood Grid).
 
-Save the audio before the JSON. The Mac waits for both files anyway, so the order
-isn't critical.
+### Journal OS
+
+1. **Current Date**.
+2. **Format Date** (that Date): Custom format `yyyy-MM-dd'T'HH-mm-ss`. This is the file name.
+3. **Format Date** (same Date): Custom format `yyyy-MM-dd'T'HH:mm:ssxxx`. This is `timestamp` (e.g. `2026-12-06T17:30:55+00:00`). Taking the date before recording means it's when you started talking.
+4. **Record Audio**: Audio Quality Normal, Start Recording Immediately, Finish Recording On Tap.
+5. **Set Name** of the Recorded Audio to `<file name>.m4a`.
+6. **Save File** to **iCloud Drive → JournalInbox**: Ask Where to Save off, Subpath empty, Overwrite off.
+7. **Get Current Location**, then **Get Details of Locations** five times: Latitude, Longitude, Town/City, County, Region.
+8. **If** Region is `United Kingdom`: **Text** `Town/City, County` (e.g. `Belfast, Northern Ireland`). **Otherwise**: **Text** `Town/City, Region` (e.g. `Paris, France`). **End If**. The If result is `place`.
+9. **Get Current Weather** at Current Location, then **Get Details of Weather Conditions**: Condition and Temperature. **Text** `Condition, Temperature` (e.g. `Cloudy, 11°C`). This is `weather`.
+10. **Run Shortcut** "Journal OS - Mood", then **Get Dictionary Value** `mood` from its result.
+11. **Dictionary** with keys `timestamp`, `place`, `weather`, `mood` (Text) and `lat`, `lon` (Number).
+12. **Text** containing just the Dictionary (this turns it into JSON), then **Set Name** to `<file name>.json`.
+13. **Save File** to **iCloud Drive → JournalInbox**, same settings as step 6.
+
+The audio is saved straight after recording, before location, weather and mood. If any later step fails, the recording is already safe in the inbox. It waits there without its JSON, and after 24 hours the Mac alerts you.
+
+### Journal OS - Mood
+
+1. **Run Script** (Scriptable's current action, not the deprecated one): saved script "Journal OS - Mood Grid", Input Type None, **Allow Long Running on**, Show When Run on, **Open When Run on**.
+2. **Get Dictionary from** the Script Result.
+3. **Stop and Output** the Dictionary.
+
+The script shows the Mood Meter grid and returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, you're left in Scriptable. The rest of Journal OS carries on in the background, so you can just swipe home.
+
+### Pitfalls
+
+- **Save File destination:** pick the JournalInbox folder itself. "Shortcuts" plus a Subpath of `JournalInbox` saves into `iCloud Drive/Shortcuts/JournalInbox/`, which the Mac doesn't watch. Folder choices don't survive importing a `.shortcut` file, so set them again after an import.
+- **Scriptable needs Open When Run:** the grid is a web view, which Scriptable won't show inside Shortcuts.
+- **Don't reopen Shortcuts from the script:** `Safari.open("shortcuts://")` resets the Shortcuts app to its home screen, which kills the running shortcut ("There was a problem running the shortcut").
+- **Avoid Delete Files:** iOS asks for confirmation every time, and a shortcut run from another shortcut can't show that prompt, so it fails.
+- **Accidental taps:** recordings under 2 seconds are skipped on the Mac (no note), so a mis-tap needs no clean-up.
 
 What the Mac checks is defined in `src/journalos/inbox.py` (`load_sidecar`).
