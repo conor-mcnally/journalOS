@@ -22,6 +22,7 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 - The vault is in iCloud (Obsidian). This script is the only automated writer to it. No Git sync of the vault.
 - Python 3.12+, `uv` for env/deps, `pytest` for tests. Ask before adding dependencies beyond: python-dotenv, groq. Keep the install small.
 - macOS (Apple Silicon) only for v1; say so in the README.
+- Keep macOS-only code confined to `alerts.py` (osascript), `logs.py` (log path) and `launchd/` + `scripts/`, so a later Raspberry Pi port (#12) is a small swap.
 
 ## Scope
 - **v1 only** — the pipeline above, tests, README, launchd plist, demo gif.
