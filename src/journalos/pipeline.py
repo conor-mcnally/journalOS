@@ -145,6 +145,7 @@ class Pipeline:
             lon=sidecar.lon,
             place=sidecar.place,
             weather=sidecar.weather,
+            mood=sidecar.mood,
         )
         try:
             note = write_note(vault, entry)
