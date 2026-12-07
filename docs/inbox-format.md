@@ -114,7 +114,9 @@ The audio is saved straight after recording, before photos, location, weather an
 2. **Get Dictionary from** the Script Result.
 3. **Stop and Output** the Dictionary.
 
-The script shows the Mood Meter grid and returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, Scriptable is still on screen. Journal OS carries on in the background, saves the JSON, then switches back to Shortcuts (step 14).
+The script is [`ios/mood-grid.js`](../ios/mood-grid.js): paste it into a new Scriptable script named "Journal OS - Mood Grid". It shows all 100 Mood Meter words as one map of bubbles, laid out like the real chart and bigger than the screen. Drag to pan; the bubble in the centre swells while its neighbours shrink aside. Tap a bubble to bring it to the centre, and tap the centre bubble to choose it. It returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, Scriptable is still on screen. Journal OS carries on in the background, saves the JSON, then switches back to Shortcuts (step 16).
+
+How it feels (bubble size, swell, momentum) is set by named constants at the top of the page's script.
 
 ### Journal Photo
 

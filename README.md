@@ -198,6 +198,7 @@ src/journalos/
 launchd/            launchd agent template
 scripts/            install / uninstall the agent
 docs/               architecture and inbox format
+ios/                Mood Grid script for Scriptable (iPhone)
 ```
 
 Transcription and titling each sit behind a one-method interface, so swapping Groq for something else means writing one new class.

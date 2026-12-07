@@ -5,7 +5,7 @@ Voice journal pipeline: iPhone records a voice note → Mac sends it to Groq for
 Public portfolio project. The owner (Conor) is the product owner and reviewer; Claude writes most of the code. Propose a plan before large changes, keep changes small, and explain design decisions so Conor can own them.
 
 ## How it works (v1)
-1. **Capture (iOS Shortcut, outside this repo):** records audio and saves `<timestamp>.m4a` plus a `<timestamp>.json` sidecar (ISO timestamp, lat/lon if available) to `iCloud Drive/JournalInbox/`.
+1. **Capture (iOS Shortcut, outside this repo; its Mood Grid script is `ios/mood-grid.js`):** records audio and saves `<timestamp>.m4a` plus a `<timestamp>.json` sidecar (ISO timestamp, lat/lon if available) to `iCloud Drive/JournalInbox/`.
 2. **Watch:** a long-running Python process (launchd agent) watches the inbox. Wait until both files exist and the audio has finished syncing (size stable) before processing.
 3. **Transcribe:** Groq Whisper (`whisper-large-v3-turbo`), free tier. Keep transcription behind one small interface so it can be swapped.
 4. **Title:** Groq LLM using the same prompt as Conor's existing Shortcut (2–5 word evocative title, or the title he says out loud). Fall back to the first few words of the transcript if Groq fails, so a note is never blocked by its title. Keep titling behind one small interface.
