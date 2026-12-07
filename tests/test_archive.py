@@ -95,3 +95,23 @@ def test_prune_leaves_unexpected_files(tmp_path):
 
 def test_prune_missing_archive_is_fine(tmp_path):
     assert prune_archive(tmp_path / "nope", 15, TODAY) == []
+
+
+def test_archive_moves_the_photos_it_is_given(tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / f"{STEM}-1.jpg").write_bytes(b"fake jpeg")
+    (inbox / f"{STEM}-2.jpg").write_bytes(b"fake jpeg")
+    item = make_pair(inbox)
+    folder = archive_item(item, tmp_path / "archive", WHEN, photos=[item.photos[1]])
+    assert sorted(p.name for p in folder.iterdir()) == [f"{STEM}-2.jpg", f"{STEM}.json", f"{STEM}.m4a"]
+    assert [p.name for p in inbox.iterdir()] == [f"{STEM}-1.jpg"]
+
+
+def test_fail_takes_all_photos(tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / f"{STEM}-1.jpg").write_bytes(b"fake jpeg")
+    folder = fail_item(make_pair(inbox), tmp_path / "archive")
+    assert sorted(p.name for p in folder.iterdir()) == [f"{STEM}-1.jpg", f"{STEM}.json", f"{STEM}.m4a"]
+    assert list(inbox.iterdir()) == []

@@ -1,12 +1,15 @@
 # Inbox format
 
 The iPhone Shortcut saves **two files per recording** into `iCloud Drive/JournalInbox/`.
-Both files share the same name; only the extension differs.
+Both files share the same name; only the extension differs. Optional photo previews
+use the same name plus `-1`, `-2`, …
 
 ```
 JournalInbox/
-├── 2026-12-05T21-14-03.m4a    audio
-└── 2026-12-05T21-14-03.json   sidecar
+├── 2026-12-05T21-14-03.m4a      audio
+├── 2026-12-05T21-14-03.json     sidecar
+├── 2026-12-05T21-14-03-1.jpg    photo preview (optional)
+└── 2026-12-05T21-14-03-2.jpg    photo preview (optional)
 ```
 
 ## File name
@@ -24,7 +27,10 @@ the two files; the real time is read from the sidecar.
   "lon": -5.9301,
   "place": "Belfast, Northern Ireland",
   "weather": "Light rain, 9°C",
-  "mood": "calm"
+  "mood": "calm",
+  "photos": [
+    {"file": "2026-12-05T21-14-03-1.jpg", "taken": "2026-12-05T14:45:47+00:00", "lat": 54.6, "lon": -5.93}
+  ]
 }
 ```
 
@@ -36,10 +42,31 @@ the two files; the real time is read from the sidecar.
 | `place`     | no       | Place name (e.g. `Belfast, Northern Ireland`), copied into the note's `location:`. Text. |
 | `weather`   | no       | Weather description, copied into the note's `weather:`. Text. |
 | `mood`      | no       | Mood word from the Mood Grid (e.g. `calm`), copied into the note's `mood:`. Text. |
+| `photos`    | no       | List of photo previews, one object per photo (below). |
+
+Each entry in `photos`:
+
+| Key     | Required | Value |
+|---------|----------|-------|
+| `file`  | yes      | The preview's file name in the inbox: the recording's name plus `-<number>.jpg` (or `.jpeg`). |
+| `taken` | yes      | When the **original** photo was taken, to the second, with its timezone offset (same format as `timestamp`). The note uses it to find the original in Photos. |
+| `lat`, `lon` | no  | Where the photo was taken. Not used by the Mac yet; kept in the archived sidecar for a future photo map. |
 
 - No location? Leave out `lat` and `lon`, or set them to `null` or `""`. Give both or neither.
 - `place`, `weather` and `mood` can be left out, `null` or `""` too (the Mood Grid returns `""` when you tap Skip). The note then leaves those properties empty.
 - Extra keys are ignored, so the Shortcut can add more later without breaking anything.
+- A bad entry in `photos` (wrong file name, missing or unreadable `taken`) is skipped with a warning in the log; the note is still written.
+- A listed photo that hasn't reached the Mac yet is waited for, for up to an hour. After that the note is written without it.
+
+## Photos in the note
+
+Each preview is copied to `Journal/attachments/<yyyy-MM-dd> <HH-mm>-<n>.jpg` in the vault and shown above the transcript. The inbox copy is then deleted. Tapping a preview runs the **Journal Photo** shortcut with the time the photo was taken, which opens the full-size original from Photos:
+
+```markdown
+[![photo|110](<attachments/2026-12-05 21-14-1.jpg>)](shortcuts://run-shortcut?name=Journal%20Photo&input=text&text=2026-12-05%2014%3A45%3A47%20%2B00%3A00)
+```
+
+The preview size is set on the phone (the Resize step), and how wide it shows in Obsidian is `PHOTO_WIDTH` in `src/journalos/note.py`.
 
 ## Building it in Shortcuts
 
@@ -71,6 +98,20 @@ The audio is saved straight after recording, before location, weather and mood. 
 3. **Stop and Output** the Dictionary.
 
 The script shows the Mood Meter grid and returns `{"mood": "word"}` (or `""` on Skip) with `Script.setShortcutOutput()`. When it finishes, Scriptable is still on screen. Journal OS carries on in the background, saves the JSON, then switches back to Shortcuts (step 14).
+
+### Journal Photo
+
+Opens the original of a tapped preview. Its input is a date as text, e.g. `2026-12-05 14:45:47 +00:00`.
+
+1. **Get Dates from** Shortcut Input.
+2. **Format Date** (Dates): Custom `yyyy-MM-dd HH:mm:ss`.
+3. **Adjust Date**: Add 1 day to Dates.
+4. **Find Photos** where Date Taken **is between** Dates and Adjusted Date.
+5. **Repeat with Each** photo: **Get Details of Images** (Date Taken), **Format Date** the same way as step 2, and **If** it equals step 2's result, **Add to Variable** `Matches`.
+6. **Quick Look** `Matches`.
+7. **Open App**: Obsidian, so closing the photo goes back to the note.
+
+Find Photos' date filters only compare whole days: a one-second "is between" window, or "is after" plus "is before", matches nothing. That's why it finds the whole day's photos and then compares each one to the second. The timezone offset in the input is honoured, so a preview tapped in another timezone still opens the right photo.
 
 ### Pitfalls
 

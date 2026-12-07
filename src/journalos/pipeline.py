@@ -16,6 +16,11 @@ Design notes:
 - An expired or invalid Groq key is its own case: recordings stay in the
   inbox (not failed/), attempts aren't counted, and we check again every
   10 minutes. Once the key is replaced and the app restarted, they process.
+- Photos: previews the sidecar lists are copied into the vault before the
+  note is written, then deleted from the inbox once the note is safe. If a
+  listed photo hasn't reached the inbox yet, the recording waits (without
+  using up an attempt) for up to PHOTO_WAIT, then the note is written
+  without it: a missing photo never blocks a journal entry.
 - Attempt counts live in memory. If the app restarts, a recording gets a
   fresh 3 attempts, which is harmless.
 - Log messages name the recording and the error type, never transcript text.
@@ -34,6 +39,7 @@ from journalos.archive import archive_item, fail_item
 from journalos.config import Config
 from journalos.inbox import Item, ReadinessTracker, SidecarError, load_sidecar, scan
 from journalos.note import Entry, NoteExistsError, find_note_for_recording, write_note
+from journalos.photos import copy_photos
 from journalos.title import Titler, make_title
 from journalos.transcribe import FileTooLargeError, GroqKeyError, Transcriber
 
@@ -42,6 +48,7 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=10))  # wait after attempt 1, 2
 KEY_RECHECK_DELAY = timedelta(minutes=10)
+PHOTO_WAIT = timedelta(hours=1)  # how long to wait for listed photos to arrive from iCloud
 
 
 class Status(StrEnum):
@@ -52,6 +59,7 @@ class Status(StrEnum):
     WAITING = "waiting"  # waiting for the next retry time
     FAILED = "failed"  # moved to failed/
     KEY_INVALID = "key_invalid"  # Groq key expired/invalid; left in the inbox
+    WAITING_FOR_PHOTOS = "waiting_for_photos"  # a listed photo hasn't arrived yet
 
 
 @dataclass(frozen=True)
@@ -86,6 +94,7 @@ class Pipeline:
         self._clock = clock
         self._attempts: dict[str, int] = {}
         self._next_try: dict[str, datetime] = {}
+        self._photo_wait_since: dict[str, datetime] = {}
 
     def process(self, item: Item) -> Result:
         now = self._clock()
@@ -94,7 +103,7 @@ class Pipeline:
             return Result(item.stem, Status.WAITING)
 
         try:
-            status, note = self._process(item)
+            status, note = self._process(item, now)
         except PermanentError as e:
             return self._fail(item, str(e))
         except GroqKeyError as e:
@@ -111,6 +120,8 @@ class Pipeline:
             log.warning("%s: attempt %d failed (%s); will retry", item.stem, attempts, reason)
             return Result(item.stem, Status.RETRY, reason=reason)
 
+        if status == Status.WAITING_FOR_PHOTOS:
+            return Result(item.stem, status)
         self._forget(item.stem)
         if status == Status.SKIPPED:
             log.info("%s: skipped: no speech; archived without a note", item.stem)
@@ -120,7 +131,7 @@ class Pipeline:
             log.info("%s: wrote %s", item.stem, note.name)  # type: ignore[union-attr]
         return Result(item.stem, status, note=note)
 
-    def _process(self, item: Item) -> tuple[Status, Path | None]:
+    def _process(self, item: Item, now: datetime) -> tuple[Status, Path | None]:
         assert item.audio is not None and item.sidecar is not None
         vault, archive = self._config.vault_path, self._config.archive_path
 
@@ -131,16 +142,29 @@ class Pipeline:
 
         existing = find_note_for_recording(vault, sidecar.recorded_at, item.audio.name)
         if existing is not None:
-            archive_item(item, archive, sidecar.recorded_at)
+            archive_item(item, archive, sidecar.recorded_at, photos=item.photos)
             return Status.ALREADY_DONE, existing
+
+        in_inbox = {path.name: path for path in item.photos}
+        photos = [(in_inbox[p.file], p.taken) for p in sidecar.photos if p.file in in_inbox]
+        missing = len(sidecar.photos) - len(photos)
+        if missing:
+            since = self._photo_wait_since.setdefault(item.stem, now)
+            if now - since < PHOTO_WAIT:
+                if since == now:
+                    log.info("%s: waiting for %d photo(s) to arrive", item.stem, missing)
+                return Status.WAITING_FOR_PHOTOS, None
+            log.warning("%s: %d photo(s) never arrived; writing the note without them", item.stem, missing)
 
         try:
             transcript = self._transcriber.transcribe(item.audio)
         except FileTooLargeError as e:
             raise PermanentError(str(e)) from e
         if not transcript.strip():
-            archive_item(item, archive, sidecar.recorded_at)
+            archive_item(item, archive, sidecar.recorded_at, photos=item.photos)
             return Status.SKIPPED, None
+
+        copied = copy_photos(vault, sidecar.recorded_at, photos)
 
         entry = Entry(
             recorded_at=sidecar.recorded_at,
@@ -153,13 +177,19 @@ class Pipeline:
             place=sidecar.place,
             weather=sidecar.weather,
             mood=sidecar.mood,
+            photos=tuple(copied),
         )
         try:
             note = write_note(vault, entry)
         except NoteExistsError as e:
             raise PermanentError(str(e)) from e
 
-        archive_item(item, archive, sidecar.recorded_at)
+        # The note and its photo copies are safe in the vault: the inbox copies can go.
+        copied_from = {path for path, _ in photos}
+        for path in copied_from:
+            path.unlink(missing_ok=True)
+        leftovers = [path for path in item.photos if path not in copied_from]
+        archive_item(item, archive, sidecar.recorded_at, photos=leftovers)
         return Status.DONE, note
 
     def _fail(self, item: Item, reason: str) -> Result:
@@ -176,6 +206,7 @@ class Pipeline:
     def _forget(self, stem: str) -> None:
         self._attempts.pop(stem, None)
         self._next_try.pop(stem, None)
+        self._photo_wait_since.pop(stem, None)
 
 
 @dataclass(frozen=True)

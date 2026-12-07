@@ -198,3 +198,86 @@ def test_sidecar_place_and_weather_optional(tmp_path, value):
 def test_sidecar_place_must_be_text(tmp_path):
     with pytest.raises(SidecarError, match="'place' must be text"):
         load_sidecar(write(tmp_path, {"timestamp": "2026-01-02T03:04:05Z", "place": 5}))
+
+
+# --- photos -----------------------------------------------------------------
+
+
+def test_scan_groups_photos_with_their_recording(tmp_path):
+    make_pair(tmp_path)
+    (tmp_path / f"{STEM}-2.jpg").write_bytes(b"fake jpeg 2")
+    (tmp_path / f"{STEM}-1.JPEG").write_bytes(b"fake jpeg 1")
+    (tmp_path / "holiday.jpg").write_bytes(b"not ours")  # no "-N": ignored
+    [item] = scan(tmp_path)
+    assert item.photos == (tmp_path / f"{STEM}-1.JPEG", tmp_path / f"{STEM}-2.jpg")
+    assert item.complete
+
+
+def test_photo_placeholders_keep_the_recording_syncing(tmp_path, monkeypatch):
+    make_pair(tmp_path)
+    (tmp_path / f".{STEM}-1.jpg.icloud").write_bytes(b"")
+    [item] = scan(tmp_path)
+    assert item.syncing and not item.complete
+
+    (tmp_path / f".{STEM}-1.jpg.icloud").unlink()
+    photo = tmp_path / f"{STEM}-1.jpg"
+    photo.write_bytes(b"fake jpeg")
+    monkeypatch.setattr(inbox_module, "_is_dataless", lambda path: path == photo)
+    [item] = scan(tmp_path)
+    assert item.syncing and item.dataless == (photo,)
+
+
+def test_photo_still_changing_resets_readiness(tmp_path):
+    make_pair(tmp_path)
+    photo = tmp_path / f"{STEM}-1.jpg"
+    photo.write_bytes(b"part")
+    tracker = ReadinessTracker()
+    tracker.ready(scan(tmp_path))
+    photo.write_bytes(b"partial jpeg, now longer")
+    assert tracker.ready(scan(tmp_path)) == []
+    assert len(tracker.ready(scan(tmp_path))) == 1
+
+
+def test_sidecar_photos(tmp_path):
+    make_pair(tmp_path, sidecar={
+        "timestamp": "2026-01-02T03:04:05+00:00",
+        "photos": [
+            {"file": f"{STEM}-1.jpg", "taken": "2026-01-01T15:45:47+01:00", "lat": 1.5, "lon": 2.5},
+            {"file": f"{STEM}-2.jpeg", "taken": "2026-01-01T16:00:00"},
+        ],
+    })
+    first, second = load_sidecar(tmp_path / f"{STEM}.json").photos
+    assert first.file == f"{STEM}-1.jpg"
+    assert first.taken.isoformat() == "2026-01-01T15:45:47+01:00"
+    assert second.taken.tzinfo is not None  # no offset: this Mac's local time
+
+
+@pytest.mark.parametrize("photos", [None, []])
+def test_sidecar_without_photos(tmp_path, photos):
+    make_pair(tmp_path, sidecar={"timestamp": "2026-01-02T03:04:05+00:00", "photos": photos})
+    assert load_sidecar(tmp_path / f"{STEM}.json").photos == ()
+
+
+def test_bad_photo_entries_are_skipped_not_fatal(tmp_path, caplog):
+    good = {"file": f"{STEM}-1.jpg", "taken": "2026-01-01T15:45:47+00:00"}
+    make_pair(tmp_path, sidecar={
+        "timestamp": "2026-01-02T03:04:05+00:00",
+        "photos": [
+            "not an object",
+            {"file": "../escape-1.jpg", "taken": "2026-01-01T15:45:47+00:00"},
+            {"file": "2026-09-09T09-09-09-1.jpg", "taken": "2026-01-01T15:45:47+00:00"},  # another recording's
+            {"file": f"{STEM}-2.png", "taken": "2026-01-01T15:45:47+00:00"},
+            {"file": f"{STEM}-3.jpg"},
+            {"file": f"{STEM}-4.jpg", "taken": "yesterday"},
+            good,
+        ],
+    })
+    [photo] = load_sidecar(tmp_path / f"{STEM}.json").photos
+    assert photo.file == good["file"]
+    assert caplog.text.count("skipping photo") == 6
+
+
+def test_photos_not_a_list_is_ignored(tmp_path, caplog):
+    make_pair(tmp_path, sidecar={"timestamp": "2026-01-02T03:04:05+00:00", "photos": "lots"})
+    assert load_sidecar(tmp_path / f"{STEM}.json").photos == ()
+    assert "'photos' is not a list" in caplog.text

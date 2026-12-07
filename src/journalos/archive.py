@@ -20,14 +20,19 @@ Design notes:
   is deleted automatically.
 - Nothing is ever overwritten: if a file of the same name is already in the
   destination, the new one gets a "-1", "-2"... suffix.
-- The audio moves first, then the sidecar. If the app dies in between, the
-  lone sidecar stays in the inbox and is flagged by the 24h alert.
+- The audio moves first, then the sidecar, then any photos. If the app dies
+  in between, what's left in the inbox is flagged by the 24h alert.
+- Photo previews that made it into the vault are deleted from the inbox by
+  the pipeline, not archived (the vault copy is the one that's kept). Any
+  others (no note was written, or the sidecar didn't list them) are moved
+  here with the recording, so nothing is lost. Retention never deletes them.
 """
 
 from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -38,19 +43,19 @@ log = logging.getLogger(__name__)
 FAILED_FOLDER = "failed"
 
 
-def archive_item(item: Item, archive_root: Path, recorded_at: datetime) -> Path:
-    """Move a processed recording into its date folder. Returns that folder."""
-    return _move_files(item, archive_root / f"{recorded_at:%Y-%m-%d}")
+def archive_item(item: Item, archive_root: Path, recorded_at: datetime, photos: Iterable[Path] = ()) -> Path:
+    """Move a processed recording, plus the given photos, into its date folder. Returns that folder."""
+    return _move_files((item.audio, item.sidecar, *photos), archive_root / f"{recorded_at:%Y-%m-%d}")
 
 
 def fail_item(item: Item, archive_root: Path) -> Path:
-    """Move a recording that couldn't be processed into failed/. Returns that folder."""
-    return _move_files(item, archive_root / FAILED_FOLDER)
+    """Move a recording that couldn't be processed, photos included, into failed/. Returns that folder."""
+    return _move_files((item.audio, item.sidecar, *item.photos), archive_root / FAILED_FOLDER)
 
 
-def _move_files(item: Item, destination: Path) -> Path:
+def _move_files(sources: Iterable[Path | None], destination: Path) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
-    for source in (item.audio, item.sidecar):
+    for source in sources:
         if source is not None and source.exists():
             shutil.move(source, _free_path(destination / source.name))
     return destination

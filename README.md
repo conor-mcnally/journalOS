@@ -14,7 +14,7 @@ journalOS is a small background app for the Mac. You record a voice note with an
 
 ```mermaid
 flowchart TD
-    A[iPhone Shortcut<br/>record voice note<br/>+ time, location, weather] --> B[iCloud Drive: JournalInbox<br/>audio .m4a + sidecar .json]
+    A[iPhone Shortcut<br/>record voice note<br/>+ time, location, weather, photos] --> B[iCloud Drive: JournalInbox<br/>audio .m4a + sidecar .json<br/>+ photo previews .jpg]
     B --> C[journalOS on the Mac<br/>scans every 30 s]
     C <--> G[Groq API<br/>Whisper transcript + title]
     C --> D[Obsidian vault in iCloud<br/>new Markdown note]
@@ -22,11 +22,11 @@ flowchart TD
     C -.-> F[macOS notification<br/>failed, stuck 24h, or Groq key expired]
 ```
 
-1. **Capture (iPhone).** A Shortcut records audio and saves two files to `iCloud Drive/JournalInbox/`: the recording (`.m4a`) and a small JSON file with the time, coordinates, place name, weather and your mood (picked from a Mood Meter grid) *at the moment you recorded*. The format is in [`docs/inbox-format.md`](docs/inbox-format.md).
-2. **Wait until ready.** The Mac waits until both files have fully synced and stopped changing.
+1. **Capture (iPhone).** A Shortcut records audio and saves two files to `iCloud Drive/JournalInbox/`: the recording (`.m4a`) and a small JSON file with the time, coordinates, place name, weather and your mood (picked from a Mood Meter grid) *at the moment you recorded*. You can also pick photos; small previews of them are saved alongside. The format is in [`docs/inbox-format.md`](docs/inbox-format.md).
+2. **Wait until ready.** The Mac waits until both files (and any photos) have fully synced and stopped changing.
 3. **Transcribe.** The audio goes to Groq's hosted Whisper (`whisper-large-v3-turbo`).
 4. **Title.** A Groq LLM writes a short title, or uses the one you say out loud if you start with it ("Sunday walk. So today I…"). If that fails for any reason, the first few words of the transcript are used instead, so a title never blocks a note.
-5. **Write the note.** A new file `Journal/<yyyy-MM-dd> <HH-mm> <Title>.md` is created in the vault. Existing notes are never modified or overwritten.
+5. **Write the note.** A new file `Journal/<yyyy-MM-dd> <HH-mm> <Title>.md` is created in the vault. Existing notes are never modified or overwritten. Photo previews are copied to `Journal/attachments/` and shown above the transcript; tapping one opens the original in Photos (via the **Journal Photo** shortcut).
 6. **Archive.** Only after the note is written and verified, the recording and JSON move to a local archive. Audio is deleted after 15 days (configurable); the JSON files (no journal text) are kept.
 7. **Alert.** You get a macOS notification if a recording fails, sits in the inbox for over 24 hours, or Groq rejects the API key.
 
@@ -56,6 +56,7 @@ Background test. I walked along the river and watched two swans chase a seagull 
 ## Privacy
 
 - **What leaves your devices:** the audio and transcript go to [Groq](https://groq.com) for transcription and titling. Turn on **Zero Data Retention** in the Groq console (Settings → Data Controls). Everything else stays on your iPhone, iCloud and Mac.
+- **Photos never go to Groq.** Previews travel through iCloud to your vault only; where a photo was taken stays in the archived JSON, not the note.
 - **Logs and notifications** name recordings and error types, never what you said.
 - **Nothing personal is in this repo:** your paths and API key live in a gitignored `.env`; tests use synthetic data only.
 - Moving transcription on-device, once there's a lightweight option, is tracked in [#4](https://github.com/conor-mcnally/journalOS/issues/4).
@@ -130,7 +131,7 @@ This installs dependencies, checks your config, and registers a launchd agent th
 
 ### 5. Set up the iPhone Shortcut
 
-Build a Shortcut that saves the audio and JSON into `JournalInbox` as described in [`docs/inbox-format.md`](docs/inbox-format.md). Two tips:
+Build a Shortcut that saves the audio and JSON into `JournalInbox` as described in [`docs/inbox-format.md`](docs/inbox-format.md). To open photos from a note, also build the small **Journal Photo** shortcut described there. Two tips:
 
 - Set **Record Audio** to **Normal** quality. That's about 0.5 MB a minute; "Very High" is roughly 6× bigger and hits Groq's 25 MB file limit after about 8 minutes.
 - Work out `place` and `weather` on the phone (Shortcuts has built-in actions for both), so they reflect the moment you recorded, however late the Mac processes it.
@@ -187,6 +188,7 @@ src/journalos/
 ├── transcribe.py   Transcriber interface + Groq implementation
 ├── title.py        Titler interface + Groq implementation, fallback title, filename-safe cleaning
 ├── note.py         render and safely write the Markdown note
+├── photos.py       copy photo previews into the vault
 ├── pipeline.py     one recording: transcribe → title → note → archive; retries and failures
 ├── archive.py      move to archive / failed, retention
 ├── alerts.py       macOS notifications
@@ -214,6 +216,6 @@ A few choices follow from that:
 
 ## Roadmap
 
-- **v1 (now):** the pipeline above. Frozen until v1 has processed 14 real entries unattended: mood tracking, insights dashboard, ride routes, journal prompts, photo maps.
+- **v1 (now):** the pipeline above, plus photos (brought forward). Frozen until v1 has processed 14 real entries unattended: mood tracking, insights dashboard, ride routes, journal prompts, photo maps.
 - [#4](https://github.com/conor-mcnally/journalOS/issues/4): replace Groq with a lightweight on-device option.
 - [#12](https://github.com/conor-mcnally/journalOS/issues/12): run on a Raspberry Pi home server instead of the Mac.
