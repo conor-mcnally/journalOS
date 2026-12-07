@@ -18,6 +18,13 @@ Design notes:
   note with a different Groq title.
 - Notes are created with exclusive-create mode: an existing file is never
   opened for writing, so existing notes can never be modified.
+- Photos (Conor's choice: above the transcript) are small previews copied
+  into Journal/attachments/ by photos.py. Each one links to a
+  shortcuts:// URL that runs the "Journal Photo" shortcut with the time
+  the photo was taken; that shortcut finds the original in Photos and
+  shows it. The time includes its UTC offset (tested: Shortcuts' Get Dates
+  honours it), so the right photo opens even when tapped in another time
+  zone. Coordinates stay in the archived sidecar only.
 """
 
 from __future__ import annotations
@@ -26,13 +33,23 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 JOURNAL_FOLDER = "Journal"
+ATTACHMENTS_FOLDER = "attachments"  # inside JOURNAL_FOLDER
 SCHEMA_VERSION = 1
+PHOTO_SHORTCUT = "Journal Photo"  # iPhone/Mac shortcut that opens the original photo
+PHOTO_WIDTH = 110  # how wide previews show in Obsidian, in pixels; change freely
 
 
 class NoteExistsError(Exception):
     """A different note already has this filename (see issue #3)."""
+
+
+@dataclass(frozen=True)
+class NotePhoto:
+    name: str  # file name inside Journal/attachments/
+    taken: datetime  # when the original was taken; timezone-aware
 
 
 @dataclass(frozen=True)
@@ -47,6 +64,7 @@ class Entry:
     place: str | None = None
     weather: str | None = None
     mood: str | None = None
+    photos: tuple[NotePhoto, ...] = ()
 
 
 def note_filename(entry: Entry) -> str:
@@ -76,10 +94,21 @@ def render_note(entry: Entry) -> str:
         "raw_preserved: true",
         f"audio:{_q(entry.audio_name)}",
         "---",
-        entry.transcript.strip(),
-        "",
     ]
+    if entry.photos:
+        lines += [" ".join(photo_link(p) for p in entry.photos), ""]
+    lines += [entry.transcript.strip(), ""]
     return "\n".join(lines)
+
+
+def photo_link(photo: NotePhoto) -> str:
+    """A clickable preview: shows the copy in attachments/, opens the original in Photos.
+
+    e.g. [![photo|110](<attachments/2026-12-06 14-50-1.jpg>)](shortcuts://run-shortcut?...&text=2026-12-06%2014%3A45%3A47%20%2B00%3A00)
+    """
+    taken = f"{photo.taken:%Y-%m-%d %H:%M:%S %:z}"  # e.g. "2026-12-06 14:45:47 +00:00"
+    url = f"shortcuts://run-shortcut?name={quote(PHOTO_SHORTCUT, safe='')}&input=text&text={quote(taken, safe='')}"
+    return f"[![photo|{PHOTO_WIDTH}](<{ATTACHMENTS_FOLDER}/{photo.name}>)]({url})"
 
 
 def find_note_for_recording(vault: Path, recorded_at: datetime, audio_name: str) -> Path | None:

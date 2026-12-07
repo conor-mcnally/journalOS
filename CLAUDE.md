@@ -27,10 +27,11 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 ## Scope
 - **v1 only** — the pipeline above, tests, README, launchd plist, demo video.
 - **Frozen until v1 has processed 14 real entries unattended:** mood tracker, insights dashboard, ride routes, journal prompts, photo maps.
+- **Photos unfrozen early (Conor, 2026-12-06):** small previews in `Journal/attachments/`, linked to the original via the "Journal Photo" shortcut (`docs/inbox-format.md`). No photo map yet; photo coordinates stay in the archived sidecar.
 - **Cut:** Obsidian Git, Kanban board.
 
 ## Open questions
-- None right now. Note format is settled: see `src/journalos/note.py` (copies Conor's Shortcut template; `mood` is the Mood Grid word passed through from the phone, the tracker itself is frozen; photo blocks omitted while frozen).
+- None right now. Note format is settled: see `src/journalos/note.py` (copies Conor's Shortcut template; `mood` is the Mood Grid word passed through from the phone, the tracker itself is frozen; photo previews go above the transcript).
 
 ## README
 Must include an architecture diagram, setup steps, and a "Why it's built this way" section. That section is in Conor's own words; don't rewrite it without asking him.

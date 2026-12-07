@@ -5,8 +5,10 @@ import pytest
 from journalos.note import (
     Entry,
     NoteExistsError,
+    NotePhoto,
     find_note_for_recording,
     note_filename,
+    photo_link,
     render_note,
     write_note,
 )
@@ -111,3 +113,33 @@ def test_find_ignores_audio_mentioned_only_in_the_body(tmp_path):
     )
     e = entry()
     assert find_note_for_recording(tmp_path, e.recorded_at, e.audio_name) is None
+
+
+# --- photos -----------------------------------------------------------------
+
+
+def test_photos_go_above_the_transcript():
+    taken = datetime(2026, 1, 1, 15, 45, 47, tzinfo=timezone.utc)
+    note = render_note(entry(photos=(
+        NotePhoto("2026-01-02 18-08-1.jpg", taken),
+        NotePhoto("2026-01-02 18-08-2.jpg", taken + timedelta(minutes=1)),
+    )))
+    body = note.split("---\n", 2)[2]
+    assert body == (
+        "[![photo|110](<attachments/2026-01-02 18-08-1.jpg>)]"
+        "(shortcuts://run-shortcut?name=Journal%20Photo&input=text&text=2026-01-01%2015%3A45%3A47%20%2B00%3A00) "
+        "[![photo|110](<attachments/2026-01-02 18-08-2.jpg>)]"
+        "(shortcuts://run-shortcut?name=Journal%20Photo&input=text&text=2026-01-01%2015%3A46%3A47%20%2B00%3A00)\n"
+        "\n"
+        "Synthetic transcript text.\n"
+    )
+
+
+def test_photo_link_keeps_the_photos_own_offset_and_drops_fractions():
+    taken = datetime(2026, 1, 1, 10, 45, 47, 999_999, tzinfo=FIVE_HOURS_BEHIND)
+    link = photo_link(NotePhoto("x-1.jpg", taken))
+    assert link.endswith("&text=2026-01-01%2010%3A45%3A47%20-05%3A00)")
+
+
+def test_no_photos_means_no_photo_line():
+    assert "shortcuts://" not in render_note(entry())
