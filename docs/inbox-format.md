@@ -80,16 +80,33 @@ Two shortcuts: **Journal OS** (the main one) and **Journal OS - Mood** (the Mood
 4. **Record Audio**: Audio Quality Normal, Start Recording Immediately, Finish Recording On Tap.
 5. **Set Name** of the Recorded Audio to `<file name>.m4a`.
 6. **Save File** to **iCloud Drive → JournalInbox**: Ask Where to Save off, Subpath empty, Overwrite off.
-7. **Get Current Location**, then **Get Details of Locations** five times: Latitude, Longitude, Town/City, County, Region.
-8. **If** Region is `United Kingdom`: **Text** `Town/City, County` (e.g. `Belfast, Northern Ireland`). **Otherwise**: **Text** `Town/City, Region` (e.g. `Paris, France`). **End If**. The If result is `place`.
-9. **Get Current Weather** at Current Location, then **Get Details of Weather Conditions**: Condition and Temperature. **Text** `Condition, Temperature` (e.g. `Cloudy, 11°C`). This is `weather`.
-10. **Run Shortcut** "Journal OS - Mood", then **Get Dictionary Value** `mood` from its result.
-11. **Dictionary** with keys `timestamp`, `place`, `weather`, `mood` (Text) and `lat`, `lon` (Number).
-12. **Text** containing just the Dictionary (this turns it into JSON), then **Set Name** to `<file name>.json`.
-13. **Save File** to **iCloud Drive → JournalInbox**, same settings as step 6.
-14. **Open App**: Shortcuts. Otherwise the Mood Grid leaves you in Scriptable. This is safe here, unlike in the script, because everything is already saved. (iOS no longer has a "Go to Home Screen" action.)
+7. **Choose from Menu** "Add photos?" with two items, **Add photos** and **No photos**. Under **Add photos**:
+   1. **Select Photos**, Select Multiple on.
+   2. **Repeat with Each** photo:
+      - **Get Details of Images**: Date Taken, then **Format Date** with Custom format `yyyy-MM-dd'T'HH:mm:ssxxx`. This is `taken`.
+      - **Resize Image** (Repeat Item): Longest Edge `400`. This is the preview size; change it here.
+      - **Convert Image** to JPEG, Quality 0.8, **Preserve Metadata off** (the preview carries no GPS or camera details).
+      - **Text** `<file name>-<Repeat Index>.jpg`, **Set Name** of the JPEG to it, and **Save File** to JournalInbox (same settings as step 6).
+      - **Get Details of Images**: Location. **If** Location has any value: **Get Details of Locations** Latitude and Longitude, then **Dictionary** `file`, `taken` (Text), `lat`, `lon` (Number). **Otherwise**: **Dictionary** `file`, `taken` only. Screenshots and saved images have no location, and reading details of an empty location would stop the shortcut.
+      - **Text** containing just that Dictionary (JSON), then **Add to Variable** `Photo List`.
 
-The audio is saved straight after recording, before location, weather and mood. If any later step fails, the recording is already safe in the inbox. It waits there without its JSON, and after 24 hours the Mac alerts you.
+   **No photos** does nothing. The menu goes here, before the Mood Grid, because after the grid you're in Scriptable, where the photo picker can't show.
+8. **Get Current Location**, then **Get Details of Locations** five times: Latitude, Longitude, Town/City, County, Region.
+9. **If** Region is `United Kingdom`: **Text** `Town/City, County` (e.g. `Belfast, Northern Ireland`). **Otherwise**: **Text** `Town/City, Region` (e.g. `Paris, France`). **End If**. The If result is `place`.
+10. **Get Current Weather** at Current Location, then **Get Details of Weather Conditions**: Condition and Temperature. **Text** `Condition, Temperature` (e.g. `Cloudy, 11°C`). This is `weather`.
+11. **Run Shortcut** "Journal OS - Mood", then **Get Dictionary Value** `mood` from its result.
+12. **Dictionary** with keys `timestamp`, `place`, `weather`, `mood` (Text) and `lat`, `lon` (Number).
+13. **Text** containing just the Dictionary (this turns it into JSON). **Set Variable** `Sidecar Out` to it.
+14. **If** `Photo List` has any value:
+    - **Combine Text** `Photo List` with Custom separator `,`.
+    - **Replace Text** `\}\s*$` with `,"photos":[<Combined Text>]}` in the step 13 text, Regular Expression on. This adds the `photos` list just before the JSON's closing brace.
+    - **Set Variable** `Sidecar Out` to the result.
+
+    Without photos, the JSON is exactly as before.
+15. **Set Name** of `Sidecar Out` to `<file name>.json`, then **Save File** to **iCloud Drive → JournalInbox**, same settings as step 6.
+16. **Open App**: Shortcuts. Otherwise the Mood Grid leaves you in Scriptable. This is safe here, unlike in the script, because everything is already saved. (iOS no longer has a "Go to Home Screen" action.)
+
+The audio is saved straight after recording, before photos, location, weather and mood. If any later step fails, the recording is already safe in the inbox. It waits there without its JSON, and after 24 hours the Mac alerts you.
 
 ### Journal OS - Mood
 
@@ -119,6 +136,9 @@ Find Photos' date filters only compare whole days: a one-second "is between" win
 - **Scriptable needs Open When Run:** the grid is a web view, which Scriptable won't show inside Shortcuts.
 - **Don't reopen Shortcuts from the script:** `Safari.open("shortcuts://")` resets the Shortcuts app to its home screen, which kills the running shortcut ("There was a problem running the shortcut").
 - **Avoid Delete Files:** iOS asks for confirmation every time, and a shortcut run from another shortcut can't show that prompt, so it fails.
+- **Don't cancel the photo picker:** cancelling Select Photos stops the whole shortcut, so the JSON is never saved. Choose **No photos** in the menu instead.
+- **Set Dictionary Value won't take the photo list:** it fails with "No value was provided to the Set Dictionary Value action" when given a list of dictionaries. That's why step 14 adds `photos` to the JSON as text.
+- **iCloud can be slow:** one night the phone's files took about 10 minutes to reach the Mac. If the Mac shows nothing, check Files → iCloud Drive → JournalInbox on the phone before suspecting the Shortcut.
 - **Accidental taps:** recordings under 2 seconds are skipped on the Mac (no note), so a mis-tap needs no clean-up.
 
 What the Mac checks is defined in `src/journalos/inbox.py` (`load_sidecar`).
