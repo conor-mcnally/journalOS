@@ -30,6 +30,12 @@ Design notes:
   built-in `sips`, so no image library), linked to the original through the
   "Journal Photo" shortcut like pipeline notes. Videos show their preview
   frame the same way; the .mov stays in the archived export.
+- Journal sometimes exports a generic icon instead of a photo. The photo's
+  date taken is still there, so the importer looks it up in the Mac's
+  Photos library (nearest within MATCH_SECONDS) and makes the preview from
+  the thumbnail Photos keeps on disk, which exists even when the original
+  is only in iCloud. It reads a copy of the Photos database, never the live
+  one. Videos are left as links for now.
 - Safe to re-run: each note records its source as `apple_journal:`, and an
   entry that already has a note is skipped. Notes are created with
   exclusive-create mode, so existing notes are never modified.
@@ -38,9 +44,11 @@ Design notes:
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -68,6 +76,7 @@ PREVIEW_MAX_PIXELS = 1024  # longest side; change freely
 PREVIEW_QUALITY = 70  # JPEG quality, 0-100
 PHOTO_KINDS = {"photo", "livePhoto", "video"}  # attachments shown as previews in the note
 UNTITLED = "Untitled"
+MATCH_SECONDS = 1.0  # Journal stores whole seconds; Photos keeps fractions
 
 
 @dataclass
@@ -280,9 +289,16 @@ class Result:
 
 
 def import_export(
-    export: Path, vault: Path, archive: Path, *, dry_run: bool = False, today: date | None = None
+    export: Path,
+    vault: Path,
+    archive: Path,
+    *,
+    dry_run: bool = False,
+    today: date | None = None,
+    photos_library: Path | None = None,
 ) -> list[Result]:
     entries = read_export(export)
+    library = PhotosLibrary(photos_library) if photos_library else None
     journal = vault / JOURNAL_FOLDER
     archive_root = archive / ARCHIVE_FOLDER
     backup = archive_root / f"export-{(today or date.today()).isoformat()}"
@@ -299,9 +315,10 @@ def import_export(
         taken.add(name)
         photos = [a for a in entry.assets if a.kind in PHOTO_KINDS]
         if dry_run:
-            results.append(Result(entry, name, "would import", sum(a.preview_source is not None for a in photos)))
+            found = sum(a.preview_source is not None or bool(library and _library_match(library, a)) for a in photos)
+            results.append(Result(entry, name, "would import", found))
             continue
-        shown = save_previews(journal / ATTACHMENTS_FOLDER, entry.day, photos)
+        shown = save_previews(journal / ATTACHMENTS_FOLDER, entry.day, photos, library)
         write_sidecar(archive_root / "notes" / f"{Path(name).stem}.json", entry, name, shown, export, backup)
         write_import_note(journal / name, render_import_note(entry, shown))
         results.append(Result(entry, name, "imported", sum(s.preview is not None for s in shown)))
@@ -352,25 +369,77 @@ class Shown:
     """A photo or video as it appears in the note."""
 
     asset: Asset
-    preview: str | None  # file name in attachments/; None when the export only had a placeholder
+    preview: str | None  # file name in attachments/; None if no image was found
+    photos_uuid: str | None = None  # set when the preview came from the Photos library
 
 
-def save_previews(folder: Path, day: date, photos: list[Asset]) -> list[Shown]:
-    """Make a JPEG preview of each photo or video in attachments/ (skipping export placeholders)."""
+def save_previews(folder: Path, day: date, photos: list[Asset], library: PhotosLibrary | None = None) -> list[Shown]:
+    """Make a JPEG preview of each photo or video in attachments/. For export placeholders,
+    use the Photos library's thumbnail if the photo can be found there."""
     folder.mkdir(parents=True, exist_ok=True)
     shown = []
     used: set[str] = set()
     with tempfile.TemporaryDirectory() as tmp:
         for i, asset in enumerate(photos):
-            if asset.preview_source is None:
+            source, uuid = asset.preview_source, None
+            if source is None and library is not None:
+                source, uuid = _library_match(library, asset) or (None, None)
+            if source is None:
                 shown.append(Shown(asset, None))
                 continue
             preview = Path(tmp) / f"{i}.jpg"
-            make_preview(asset.preview_source, preview)
+            make_preview(source, preview)
             name = save_unique(folder, day.isoformat(), ".jpg", preview.read_bytes(), used)
             used.add(name)
-            shown.append(Shown(asset, name))
+            shown.append(Shown(asset, name, uuid))
     return shown
+
+
+def _library_match(library: PhotosLibrary, asset: Asset) -> tuple[Path, str] | None:
+    seconds = asset.meta.get("date")
+    if not asset.placeholder or asset.kind == "video" or not isinstance(seconds, (int, float)):
+        return None
+    return library.thumbnail(seconds)
+
+
+class PhotosLibrary:
+    """Read-only lookup of photos by date taken in a macOS Photos library.
+
+    Uses Photos' own database (ZASSET: ZDATECREATED is seconds since 2001,
+    like Journal's dates) and the thumbnails in resources/derivatives/.
+    The database is copied first so the live library is never opened.
+    """
+
+    def __init__(self, library: Path):
+        self.library = library
+        db = library / "database" / "Photos.sqlite"
+        with tempfile.TemporaryDirectory() as tmp:
+            for suffix in ("", "-wal", "-shm"):  # recent changes live in the -wal file
+                if (db.parent / (db.name + suffix)).exists():
+                    shutil.copy2(db.parent / (db.name + suffix), Path(tmp) / (db.name + suffix))
+            con = sqlite3.connect(Path(tmp) / db.name)
+            try:
+                rows = con.execute(
+                    "SELECT ZDATECREATED, ZUUID FROM ZASSET "
+                    "WHERE ZDATECREATED IS NOT NULL AND ZTRASHEDSTATE = 0 AND ZKIND = 0"  # 0 = photo
+                ).fetchall()
+            finally:
+                con.close()
+        rows.sort()
+        self._dates = [d for d, _ in rows]
+        self._uuids = [u for _, u in rows]
+
+    def thumbnail(self, seconds: float) -> tuple[Path, str] | None:
+        """(thumbnail file, Photos UUID) of the photo taken nearest `seconds`, within MATCH_SECONDS."""
+        lo = bisect.bisect_left(self._dates, seconds - MATCH_SECONDS)
+        hi = bisect.bisect_right(self._dates, seconds + MATCH_SECONDS)
+        for i in sorted(range(lo, hi), key=lambda i: abs(self._dates[i] - seconds)):
+            uuid = self._uuids[i]
+            derivatives = self.library / "resources" / "derivatives"
+            files = [*derivatives.glob(f"{uuid[0]}/{uuid}_*.jpeg"), *derivatives.glob(f"masters/{uuid[0]}/{uuid}_*.jpeg")]
+            if files:
+                return max(files, key=lambda f: f.stat().st_size), uuid  # the largest is the sharpest
+        return None
 
 
 VIDEO_SUFFIXES = {".mov", ".mp4", ".m4v"}
@@ -402,6 +471,7 @@ def write_sidecar(path: Path, entry: JournalEntry, note: str, shown: list[Shown]
     """Everything the note can't hold yet, keyed to the note's name. `files` are relative to `backup`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     previews = {s.asset.id: s.preview for s in shown}
+    from_library = {s.asset.id: s.photos_uuid for s in shown if s.photos_uuid}
     data = {
         "note": note,
         "apple_journal_entry": entry.source.name,
@@ -415,6 +485,7 @@ def write_sidecar(path: Path, entry: JournalEntry, note: str, shown: list[Shown]
                 "files": [p.relative_to(export.resolve()).as_posix() for p in (a.image, a.video) if p],
                 "placeholder_only": a.placeholder,  # the export had a generic icon, not the original
                 "preview": f"{ATTACHMENTS_FOLDER}/{previews[a.id]}" if previews.get(a.id) else None,
+                "preview_from_photos_uuid": from_library.get(a.id),  # matched in Photos by date taken
                 "metadata": a.meta,
             }
             for a in entry.assets

@@ -303,3 +303,72 @@ def test_video_without_a_frame_gets_a_preview_from_the_movie(tmp_path, vault):
     [result] = run(root, vault, tmp_path)
     assert result.photos == 1
     assert (vault / "Journal" / "attachments" / "2026-01-02-1.jpg").read_bytes() == b"preview:movie"
+
+
+def fake_photos_library(root, photos: list[tuple[float, str, int, int]]):
+    """A Photos library with just what the importer reads: (date, uuid, kind, trashed) rows + thumbnails."""
+    import sqlite3
+
+    (root / "database").mkdir(parents=True)
+    con = sqlite3.connect(root / "database" / "Photos.sqlite")
+    con.execute("CREATE TABLE ZASSET (ZDATECREATED REAL, ZUUID TEXT, ZKIND INTEGER, ZTRASHEDSTATE INTEGER)")
+    con.executemany("INSERT INTO ZASSET VALUES (?, ?, ?, ?)", photos)
+    con.commit()
+    con.close()
+    for _, uuid, _, _ in photos:
+        folder = root / "resources" / "derivatives" / "masters" / uuid[0]
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{uuid}_4_5005_c.jpeg").write_bytes(f"small {uuid}".encode())
+    return root
+
+
+PLACEHOLDER_GRID = (
+    '<div id="P9" class="gridItem assetType_photo  fallback_asset"><img src="../Resources/photo.heic"></div>'
+    '<div id="V9" class="gridItem assetType_video  fallback_asset"><img src="../Resources/video.heic"></div>'
+)
+
+
+@pytest.fixture
+def placeholder_export(tmp_path):
+    return make_export(
+        tmp_path / "x",
+        {"2026-01-02_Lost.html": page("Lost", PLACEHOLDER_GRID, "")},
+        {"photo.heic": b"icon", "video.heic": b"icon", "P9.json": {"date": PHOTO_TAKEN}, "V9.json": {"date": PHOTO_TAKEN}},
+    )
+
+
+def test_placeholder_photo_gets_its_preview_from_the_photos_library(placeholder_export, vault, tmp_path):
+    library = fake_photos_library(
+        tmp_path / "lib",
+        [
+            (PHOTO_TAKEN + 0.4, "AAAA-near", 0, 0),
+            (PHOTO_TAKEN - 0.8, "BBBB-further", 0, 0),
+            (PHOTO_TAKEN + 0.1, "CCCC-trashed", 0, 1),
+            (PHOTO_TAKEN, "DDDD-video", 1, 0),
+        ],
+    )
+    big = library / "resources" / "derivatives" / "A" / "AAAA-near_1_105_c.jpeg"
+    big.parent.mkdir(parents=True)
+    big.write_bytes(b"larger thumbnail of AAAA")
+    [result] = import_export(placeholder_export, vault, tmp_path / "archive", photos_library=library)
+    assert result.photos == 1  # the photo; the video stays a link
+    assert (vault / "Journal/attachments/2026-01-02-1.jpg").read_bytes() == b"preview:larger thumbnail of AAAA"
+    note = (vault / "Journal" / "2026-01-02 Lost.md").read_text()
+    assert "[![photo|110](<attachments/2026-01-02-1.jpg>)](shortcuts://" in note
+    assert "[🎬](shortcuts://" in note
+    sidecar = json.loads((tmp_path / "archive/apple-journal/notes/2026-01-02 Lost.json").read_text())
+    assert [a["preview_from_photos_uuid"] for a in sidecar["assets"]] == ["AAAA-near", None]
+
+
+def test_placeholder_not_in_the_library_stays_a_link(placeholder_export, vault, tmp_path):
+    library = fake_photos_library(tmp_path / "lib", [(PHOTO_TAKEN + 5, "EEEE-too-far", 0, 0)])
+    [result] = import_export(placeholder_export, vault, tmp_path / "archive", photos_library=library)
+    assert result.photos == 0
+    assert "[📷](shortcuts://" in (vault / "Journal" / "2026-01-02 Lost.md").read_text()
+
+
+def test_dry_run_counts_photos_found_in_the_library(placeholder_export, vault, tmp_path):
+    library = fake_photos_library(tmp_path / "lib", [(PHOTO_TAKEN, "AAAA", 0, 0)])
+    [result] = import_export(placeholder_export, vault, tmp_path / "archive", dry_run=True, photos_library=library)
+    assert result.photos == 1
+    assert list(vault.iterdir()) == []

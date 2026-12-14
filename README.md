@@ -166,7 +166,9 @@ A one-off import for entries written in Apple's Journal app before journalOS exi
 2. Preview it: `uv run journalos import-apple-journal ~/Downloads/AppleJournalEntries --dry-run`
 3. Import: the same command without `--dry-run`.
 
-Each entry becomes a note named `<date> <Title>.md` (Journal doesn't export the time, so `time:` is empty), with its text (bold, italic and lists kept), State of Mind words as `mood`, and a place and coordinates for the map. Photos and videos get small previews in `attachments/` that open the original through the "Journal Photo" shortcut. Journal sometimes exports a generic icon instead of a photo; those get a 📷 link to the original instead of a preview.
+Each entry becomes a note named `<date> <Title>.md` (Journal doesn't export the time, so `time:` is empty), with its text (bold, italic and lists kept), State of Mind words as `mood`, and a place and coordinates for the map. Photos and videos get small previews in `attachments/` that open the original through the "Journal Photo" shortcut. Journal sometimes exports a generic icon instead of a photo. The importer then finds the photo in the Mac's Photos library by the time it was taken and uses the thumbnail Photos keeps on disk (it reads a copy of the Photos database, never the live one). Photos it can't find, and videos for now, get a 📷/🎬 link to the original instead. Use `--no-photos-library` to skip this, or `--photos-library <path>` for a library in a non-standard place.
+
+Run it into an empty `Journal/` folder or let it skip what's there. Don't delete imported notes and re-import them straight away: iCloud can bring the deleted versions back as conflict copies (`… 2.md`).
 
 Nothing in the export is lost: the whole export is copied to `ARCHIVE_PATH/apple-journal/export-<date>/`, and each note gets a JSON file in `ARCHIVE_PATH/apple-journal/notes/` with every attachment's metadata (map visits, music, workouts, photo dates and places), ready for features that aren't built yet. Nothing is sent to Groq. Running it again skips entries that already have a note.
 

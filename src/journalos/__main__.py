@@ -94,14 +94,20 @@ def cmd_run(env_file: Path) -> int:
     return 0
 
 
-def cmd_import_apple_journal(env_file: Path, export: Path, dry_run: bool) -> int:
+def cmd_import_apple_journal(env_file: Path, export: Path, dry_run: bool, photos_library: Path | None) -> int:
     from journalos.apple_journal import import_export  # only this command needs it
 
     config = _load(env_file)
     if config is None:
         return 1
     try:
-        results = import_export(export.expanduser(), config.vault_path, config.archive_path, dry_run=dry_run)
+        library = photos_library.expanduser() if photos_library else None
+        if library and not (library / "database" / "Photos.sqlite").exists():
+            print(f"No Photos library at {library}; placeholder photos will stay as links.", file=sys.stderr)
+            library = None
+        results = import_export(
+            export.expanduser(), config.vault_path, config.archive_path, dry_run=dry_run, photos_library=library
+        )
     except (OSError, ValueError) as e:  # OSError covers missing folders and failed sips runs
         print(f"Import stopped: {e}", file=sys.stderr)
         print("Nothing already written is changed by running it again.", file=sys.stderr)
@@ -125,10 +131,17 @@ def main(argv: list[str] | None = None) -> int:
     imp = sub.add_parser("import-apple-journal", help="one-off import of an Apple Journal export")
     imp.add_argument("export", type=Path, help="the exported folder (contains Entries/ and Resources/)")
     imp.add_argument("--dry-run", action="store_true", help="list what would be imported; write nothing")
+    imp.add_argument(
+        "--photos-library",
+        type=Path,
+        default=Path("~/Pictures/Photos Library.photoslibrary"),
+        help="where to find photos the export left out (default: the standard Photos library)",
+    )
+    imp.add_argument("--no-photos-library", dest="photos_library", action="store_const", const=None)
     args = parser.parse_args(argv)
 
     if args.command == "import-apple-journal":
-        return cmd_import_apple_journal(args.env_file, args.export, args.dry_run)
+        return cmd_import_apple_journal(args.env_file, args.export, args.dry_run, args.photos_library)
     commands = {"check": cmd_check, "once": cmd_once, "run": cmd_run}
     return commands[args.command](args.env_file)
 
