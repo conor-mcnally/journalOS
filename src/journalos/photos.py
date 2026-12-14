@@ -36,13 +36,13 @@ def copy_photos(vault: Path, recorded_at: datetime, photos: Iterable[tuple[Path,
     copied = []
     for source, taken in photos:
         data = source.read_bytes()
-        name = _place(folder, prefix, source.suffix.lower(), data, used)
+        name = save_unique(folder, prefix, source.suffix.lower(), data, used)
         used.add(name)
         copied.append(NotePhoto(name=name, taken=taken))
     return copied
 
 
-def _place(folder: Path, prefix: str, suffix: str, data: bytes, used: set[str]) -> str:
+def save_unique(folder: Path, prefix: str, suffix: str, data: bytes, used: set[str]) -> str:
     """Write data under the first free "<prefix>-N<suffix>" (or reuse an identical file). Returns the name."""
     for n in itertools.count(1):
         name = f"{prefix}-{n}{suffix}"

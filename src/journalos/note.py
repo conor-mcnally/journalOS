@@ -106,9 +106,13 @@ def photo_link(photo: NotePhoto) -> str:
 
     e.g. [![photo|110](<attachments/2026-12-06 14-50-1.jpg>)](shortcuts://run-shortcut?...&text=2026-12-06%2014%3A45%3A47%20%2B00%3A00)
     """
-    taken = f"{photo.taken:%Y-%m-%d %H:%M:%S %:z}"  # e.g. "2026-12-06 14:45:47 +00:00"
-    url = f"shortcuts://run-shortcut?name={quote(PHOTO_SHORTCUT, safe='')}&input=text&text={quote(taken, safe='')}"
-    return f"[![photo|{PHOTO_WIDTH}](<{ATTACHMENTS_FOLDER}/{photo.name}>)]({url})"
+    return f"[![photo|{PHOTO_WIDTH}](<{ATTACHMENTS_FOLDER}/{photo.name}>)]({photo_url(photo.taken)})"
+
+
+def photo_url(taken: datetime) -> str:
+    """shortcuts:// URL that runs the "Journal Photo" shortcut to open the photo taken at `taken`."""
+    text = f"{taken:%Y-%m-%d %H:%M:%S %:z}"  # e.g. "2026-12-06 14:45:47 +00:00"
+    return f"shortcuts://run-shortcut?name={quote(PHOTO_SHORTCUT, safe='')}&input=text&text={quote(text, safe='')}"
 
 
 def find_note_for_recording(vault: Path, recorded_at: datetime, audio_name: str) -> Path | None:

@@ -158,6 +158,18 @@ Recordings with no speech, including accidental taps under 2 seconds, are archiv
 
 When a Focus mode (e.g. Do Not Disturb) is on, notifications go quietly to Notification Centre. To let them through, allow **Script Editor** in that Focus's settings.
 
+### Importing old Apple Journal entries
+
+A one-off import for entries written in Apple's Journal app before journalOS existed:
+
+1. On the Mac, open Journal, select all entries, and choose **File > Export**.
+2. Preview it: `uv run journalos import-apple-journal ~/Downloads/AppleJournalEntries --dry-run`
+3. Import: the same command without `--dry-run`.
+
+Each entry becomes a note named `<date> <Title>.md` (Journal doesn't export the time, so `time:` is empty), with its text (bold, italic and lists kept), State of Mind words as `mood`, and a place and coordinates for the map. Photos and videos get small previews in `attachments/` that open the original through the "Journal Photo" shortcut. Journal sometimes exports a generic icon instead of a photo; those get a 📷 link to the original instead of a preview.
+
+Nothing in the export is lost: the whole export is copied to `ARCHIVE_PATH/apple-journal/export-<date>/`, and each note gets a JSON file in `ARCHIVE_PATH/apple-journal/notes/` with every attachment's metadata (map visits, music, workouts, photo dates and places), ready for features that aren't built yet. Nothing is sent to Groq. Running it again skips entries that already have a note.
+
 ### Troubleshooting
 
 - **Recordings stuck as cloud-only files.** New recordings often reach the Mac as iCloud placeholders (name and size, no contents yet). journalOS spots these and asks iCloud to download them (the log says *"asking iCloud to download it"*). If one never arrives, you get the 24-hour alert. Right-click the inbox folder in Finder → *Download Now*, or turn on *Keep Downloaded* for it.

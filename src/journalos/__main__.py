@@ -3,6 +3,8 @@
     uv run journalos check   validate .env and folders
     uv run journalos once    process whatever is in the inbox now, then exit
     uv run journalos run     keep running, scanning every 30 seconds (what launchd runs)
+    uv run journalos import-apple-journal <export folder> [--dry-run]
+                             one-off import of an Apple Journal export (see apple_journal.py)
 """
 
 from __future__ import annotations
@@ -92,6 +94,27 @@ def cmd_run(env_file: Path) -> int:
     return 0
 
 
+def cmd_import_apple_journal(env_file: Path, export: Path, dry_run: bool) -> int:
+    from journalos.apple_journal import import_export  # only this command needs it
+
+    config = _load(env_file)
+    if config is None:
+        return 1
+    try:
+        results = import_export(export.expanduser(), config.vault_path, config.archive_path, dry_run=dry_run)
+    except (OSError, ValueError) as e:  # OSError covers missing folders and failed sips runs
+        print(f"Import stopped: {e}", file=sys.stderr)
+        print("Nothing already written is changed by running it again.", file=sys.stderr)
+        return 1
+    for r in results:
+        print(f"{r.status:<17} {r.note}" + (f"  ({r.photos} photo{'s' if r.photos != 1 else ''})" if r.photos else ""))
+    counts = {s: sum(r.status == s for r in results) for s in ("imported", "would import", "already imported")}
+    print(", ".join(f"{n} {s}" for s, n in counts.items() if n) or "No entries found.")
+    if dry_run:
+        print("Dry run: nothing was written. Run again without --dry-run to import.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="journalos")
     parser.add_argument("--env-file", type=Path, default=Path(".env"), help="path to .env (default: ./.env)")
@@ -99,8 +122,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="validate configuration and folders")
     sub.add_parser("once", help="process the inbox once, then exit")
     sub.add_parser("run", help="keep running, scanning the inbox every 30 seconds")
+    imp = sub.add_parser("import-apple-journal", help="one-off import of an Apple Journal export")
+    imp.add_argument("export", type=Path, help="the exported folder (contains Entries/ and Resources/)")
+    imp.add_argument("--dry-run", action="store_true", help="list what would be imported; write nothing")
     args = parser.parse_args(argv)
 
+    if args.command == "import-apple-journal":
+        return cmd_import_apple_journal(args.env_file, args.export, args.dry_run)
     commands = {"check": cmd_check, "once": cmd_once, "run": cmd_run}
     return commands[args.command](args.env_file)
 

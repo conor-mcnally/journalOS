@@ -22,12 +22,13 @@ Public portfolio project. The owner (Conor) is the product owner and reviewer; C
 - The vault is in iCloud (Obsidian). This script is the only automated writer to it. No Git sync of the vault.
 - Python 3.12+, `uv` for env/deps, `pytest` for tests. Ask before adding dependencies beyond: python-dotenv, groq. Keep the install small.
 - macOS (Apple Silicon) only for v1; say so in the README.
-- Keep macOS-only code confined to `alerts.py` (osascript), `logs.py` (log path), `icloud.py` (brctl download) and `launchd/` + `scripts/`, so a later Raspberry Pi port (#12) is a small swap.
+- Keep macOS-only code confined to `alerts.py` (osascript), `logs.py` (log path), `icloud.py` (brctl download), `apple_journal.py` (one-off Apple Journal import; sips/qlmanage previews) and `launchd/` + `scripts/`, so a later Raspberry Pi port (#12) is a small swap.
 
 ## Scope
 - **v1 only** — the pipeline above, tests, README, launchd plist, demo video.
 - **Frozen until v1 has processed 14 real entries unattended:** mood tracker, insights dashboard, ride routes, journal prompts, photo maps.
 - **Photos unfrozen early (Conor, 2026-12-06):** small previews in `Journal/attachments/`, linked to the original via the "Journal Photo" shortcut (`docs/inbox-format.md`). No photo map yet; photo coordinates stay in the archived sidecar.
+- **Apple Journal import (Conor, 2026-12-14):** one-off `journalos import-apple-journal` for old Journal app entries. Everything the notes can't use yet (map visits, music, workouts, photo metadata) is kept in the archive (raw export + per-note sidecar JSON) for later features.
 - **Cut:** Obsidian Git, Kanban board.
 
 ## Open questions
