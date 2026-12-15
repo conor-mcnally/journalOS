@@ -157,6 +157,8 @@ Weekly: 9 weeks (best 9)
 
 A day or a week (Monday to Sunday) counts if it has at least one entry. Today and this week don't break a streak until they're over. Streaks are counted from the dates in note filenames, so imported entries count too and no entry is ever opened.
 
+Your streak can also sit beside the `Journal` folder in Obsidian's file list, e.g. **🔥 5d · 3w** (5 days, 3 weeks). The flame is grey until you've made an entry today, and the label disappears when there's no streak. The background app keeps it up to date through a small CSS snippet in your vault's `.obsidian/snippets/` folder. To show it, turn on **journalos-streak** in Obsidian under *Settings → Appearance → CSS snippets*. It only updates while your Mac is on.
+
 ### Notifications
 
 | Notification | What happened | What to do |
@@ -219,6 +221,7 @@ src/journalos/
 ├── alerts.py       macOS notifications
 ├── runner.py       the 30-second loop
 ├── streak.py       daily and weekly streaks, counted from note filenames
+├── streak_label.py shows the streak beside the Journal folder in Obsidian (CSS snippet)
 ├── groq_client.py  shared Groq client
 └── logs.py         log file setup
 launchd/            launchd agent template

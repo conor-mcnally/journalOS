@@ -115,6 +115,27 @@ def test_unreadable_inbox_logs_once_and_recovers(config, caplog):
     assert "Inbox readable again" in caplog.text
 
 
+def test_streak_label_updates_after_an_entry(config):
+    (config.vault_path / ".obsidian").mkdir()
+    drop(config)
+    runner, _, _ = make_runner(config, today=date(2026, 1, 2))
+    runner.scan_once()
+    runner.scan_once()
+    snippet = config.vault_path / ".obsidian" / "snippets" / "journalos-streak.css"
+    assert "1d · 1w" in snippet.read_text(encoding="utf-8")
+
+
+def test_streak_label_failure_logs_once_and_entries_still_process(config, caplog):
+    (config.vault_path / ".obsidian").mkdir()
+    (config.vault_path / ".obsidian" / "snippets").write_text("a file where the folder should be")
+    drop(config)
+    runner, alerter, _ = make_runner(config)
+    runner.scan_once()
+    runner.scan_once()
+    assert alerter.checks[-1] == ([STEM], [Status.DONE])
+    assert caplog.text.count("Could not update the streak label") == 1
+
+
 def test_run_forever_stops_when_asked(config):
     runner, alerter, _ = make_runner(config)
     stop = threading.Event()

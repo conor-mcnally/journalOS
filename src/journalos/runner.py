@@ -5,6 +5,7 @@ Each scan:
 2. process every recording that's ready
 3. ask iCloud to download any recording that's still a placeholder (icloud.py)
 4. send alerts for failures and recordings stuck over 24h
+5. update the streak label in Obsidian if it changed (streak_label.py)
 
 Design notes:
 - Polling rather than file-system events: iCloud events are unreliable, and
@@ -16,6 +17,8 @@ Design notes:
 - Placeholders get a download request on every scan until they arrive,
   not just once: requests are cheap, and a lost one would otherwise leave
   the recording stuck. Each file is logged only the first time.
+- A streak label that can't be updated is logged once and tried again on the
+  next scan. It never gets in the way of journal entries.
 - Stopping (Ctrl+C or launchd) sets an Event, so the loop exits cleanly
   between scans instead of mid-way through writing a note.
 """
@@ -34,6 +37,7 @@ from journalos.config import Config
 from journalos.icloud import request_download
 from journalos.inbox import Item, ReadinessTracker
 from journalos.pipeline import Pipeline, ScanResult, process_inbox
+from journalos.streak_label import update_streak_label
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +62,7 @@ class Runner:
         self._tracker = ReadinessTracker()
         self._last_prune: date | None = None
         self._inbox_unreadable = False
+        self._streak_label_failed = False
 
     def scan_once(self) -> ScanResult | None:
         self._prune_if_due()
@@ -73,7 +78,18 @@ class Runner:
             self._inbox_unreadable = False
         self._request_downloads(result.items)
         self._alerter.check(result.items, result.results)
+        self._update_streak_label()
         return result
+
+    def _update_streak_label(self) -> None:
+        try:
+            if update_streak_label(self._config.vault_path, self._today()):
+                log.info("Updated the streak label in Obsidian")
+            self._streak_label_failed = False
+        except (OSError, UnicodeDecodeError) as e:
+            if not self._streak_label_failed:
+                log.warning("Could not update the streak label (%s); will keep trying", type(e).__name__)
+                self._streak_label_failed = True
 
     def _request_downloads(self, items: list[Item]) -> None:
         waiting = {path for item in items for path in item.dataless}
