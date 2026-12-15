@@ -3,6 +3,7 @@
     uv run journalos check   validate .env and folders
     uv run journalos once    process whatever is in the inbox now, then exit
     uv run journalos run     keep running, scanning every 30 seconds (what launchd runs)
+    uv run journalos streak  show your daily and weekly journalling streaks
     uv run journalos import-apple-journal <export folder> [--dry-run]
                              one-off import of an Apple Journal export (see apple_journal.py)
 """
@@ -14,6 +15,7 @@ import signal
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from journalos.alerts import Alerter
@@ -21,6 +23,7 @@ from journalos.config import Config, ConfigError, check_paths, load_config
 from journalos.logs import setup_logging
 from journalos.pipeline import Status, build_pipeline
 from journalos.runner import Runner
+from journalos.streak import Streak, daily_streak, entry_days, weekly_streak
 
 ONCE_SETTLE_SECONDS = 5
 
@@ -94,6 +97,23 @@ def cmd_run(env_file: Path) -> int:
     return 0
 
 
+def _streak_line(streak: Streak, unit: str, now: str) -> str:
+    line = f"{streak.current} {unit}{'' if streak.current == 1 else 's'} (best {streak.best})"
+    if streak.current and not streak.includes_now:
+        line += f", no entry yet {now}"
+    return line
+
+
+def cmd_streak(env_file: Path) -> int:
+    config = _load(env_file)
+    if config is None:
+        return 1
+    days, today = entry_days(config.vault_path), date.today()
+    print("Daily:  " + _streak_line(daily_streak(days, today), "day", "today"))
+    print("Weekly: " + _streak_line(weekly_streak(days, today), "week", "this week"))
+    return 0
+
+
 def cmd_import_apple_journal(env_file: Path, export: Path, dry_run: bool, photos_library: Path | None) -> int:
     from journalos.apple_journal import import_export  # only this command needs it
 
@@ -128,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="validate configuration and folders")
     sub.add_parser("once", help="process the inbox once, then exit")
     sub.add_parser("run", help="keep running, scanning the inbox every 30 seconds")
+    sub.add_parser("streak", help="show your daily and weekly journalling streaks")
     imp = sub.add_parser("import-apple-journal", help="one-off import of an Apple Journal export")
     imp.add_argument("export", type=Path, help="the exported folder (contains Entries/ and Resources/)")
     imp.add_argument("--dry-run", action="store_true", help="list what would be imported; write nothing")
@@ -142,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "import-apple-journal":
         return cmd_import_apple_journal(args.env_file, args.export, args.dry_run, args.photos_library)
-    commands = {"check": cmd_check, "once": cmd_once, "run": cmd_run}
+    commands = {"check": cmd_check, "once": cmd_once, "run": cmd_run, "streak": cmd_streak}
     return commands[args.command](args.env_file)
 
 

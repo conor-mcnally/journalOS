@@ -142,9 +142,20 @@ Build a Shortcut that saves the audio and JSON into `JournalInbox` as described 
 |---|---|
 | See what it's doing | `tail -f ~/Library/Logs/journalOS/journalos.log` (or open it in Console.app) |
 | Is it running? | `launchctl print gui/$(id -u)/com.journalos.watcher \| grep state` |
+| See your streaks | `uv run journalos streak` (see below) |
 | Restart | `scripts/install_launchd.sh` |
 | Stop and remove | `scripts/uninstall_launchd.sh` (leaves notes, archive and logs alone) |
 | Change audio retention | Set `AUDIO_RETENTION_DAYS` in `.env`, then restart |
+
+### Streaks
+
+```
+$ uv run journalos streak
+Daily:  5 days (best 12), no entry yet today
+Weekly: 9 weeks (best 9)
+```
+
+A day or a week (Monday to Sunday) counts if it has at least one entry. Today and this week don't break a streak until they're over. Streaks are counted from the dates in note filenames, so imported entries count too and no entry is ever opened.
 
 ### Notifications
 
@@ -196,7 +207,7 @@ Secret scanning with push protection and Dependabot security updates are on in t
 
 ```
 src/journalos/
-├── __main__.py     CLI: check, once, run
+├── __main__.py     CLI: check, once, run, streak, import-apple-journal
 ├── config.py       .env loading and validation (DEFAULT_AUDIO_RETENTION_DAYS lives here)
 ├── inbox.py        find recordings, decide when they're ready, read the JSON sidecar
 ├── transcribe.py   Transcriber interface + Groq implementation
@@ -207,6 +218,7 @@ src/journalos/
 ├── archive.py      move to archive / failed, retention
 ├── alerts.py       macOS notifications
 ├── runner.py       the 30-second loop
+├── streak.py       daily and weekly streaks, counted from note filenames
 ├── groq_client.py  shared Groq client
 └── logs.py         log file setup
 launchd/            launchd agent template
