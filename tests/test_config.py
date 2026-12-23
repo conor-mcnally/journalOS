@@ -78,6 +78,30 @@ def test_check_paths(tmp_path):
     assert len(problems) == 1 and "VAULT_PATH" in problems[0]
 
 
+def test_check_paths_reports_unreadable_folder_instead_of_crashing(tmp_path, monkeypatch):
+    # iCloud can make stat() fail outright (errno 11, "Resource deadlock avoided")
+    # while it is mid-sync or in a bad state.
+    for d in ("inbox", "vault"):
+        (tmp_path / d).mkdir()
+    c = parse_config({
+        **VALID,
+        "INBOX_PATH": str(tmp_path / "inbox"),
+        "VAULT_PATH": str(tmp_path / "vault"),
+        "ARCHIVE_PATH": str(tmp_path / "archive"),
+    })
+    real_is_dir = Path.is_dir
+
+    def flaky_is_dir(self):
+        if self == c.vault_path:
+            raise OSError(11, "Resource deadlock avoided")
+        return real_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", flaky_is_dir)
+    problems = check_paths(c)
+    assert len(problems) == 1
+    assert "VAULT_PATH can't be read" in problems[0] and "Resource deadlock avoided" in problems[0]
+
+
 def test_check_command(tmp_path, capsys):
     for d in ("inbox", "vault"):
         (tmp_path / d).mkdir()

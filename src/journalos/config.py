@@ -97,12 +97,21 @@ def parse_config(values: Mapping[str, str]) -> Config:
 
 
 def check_paths(config: Config) -> list[str]:
-    """Return problems with folders on disk (separate from parsing so tests stay pure)."""
+    """Return problems with folders on disk (separate from parsing so tests stay pure).
+
+    A folder iCloud is struggling with can make stat() itself fail (e.g. errno 11,
+    "Resource deadlock avoided"); that is reported as a one-line problem like a
+    missing folder, not a traceback.
+    """
     problems = []
-    if not config.inbox_path.is_dir():
-        problems.append(f"INBOX_PATH does not exist: {config.inbox_path}")
-    if not config.vault_path.is_dir():
-        problems.append(f"VAULT_PATH does not exist: {config.vault_path}")
-    if not config.archive_path.parent.is_dir():
-        problems.append(f"ARCHIVE_PATH's parent folder does not exist: {config.archive_path.parent}")
+    for name, path in (
+        ("INBOX_PATH", config.inbox_path),
+        ("VAULT_PATH", config.vault_path),
+        ("ARCHIVE_PATH's parent folder", config.archive_path.parent),
+    ):
+        try:
+            if not path.is_dir():
+                problems.append(f"{name} does not exist: {path}")
+        except OSError as e:
+            problems.append(f"{name} can't be read ({e.strerror or type(e).__name__}): {path}")
     return problems
